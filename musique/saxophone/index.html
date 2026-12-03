@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saxophone alto</title>
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/hub.css">
+<style>
+  .piece { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-top: 16px; }
+  .piece-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+  .piece h3 { margin: 0; font-size: 20px; }
+  .meta { color: var(--muted); font-size: 14px; }
+  .versions { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 12px; }
+  .version { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+  .version b { font-size: 15px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }
+  .btn { display: inline-block; padding: 6px 12px; border-radius: 8px; font-size: 14px; font-weight: 600; text-decoration: none; border: 1px solid var(--accent); }
+  .btn.main { background: var(--accent); color: #fff; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn.main { color: #1b120c; } }
+  .btn.alt { color: var(--accent); background: transparent; }
+  details.pdf summary { cursor: pointer; color: var(--accent); font-weight: 600; margin-top: 12px; }
+  details.pdf embed { width: 100%; height: 75vh; border: 1px solid var(--line); border-radius: 10px; margin-top: 8px; background: #fff; }
+  .info { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .box { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .box h3 { margin: 0 0 6px; font-size: 16px; }
+  .box p, .box ul { margin: 4px 0; }
+  .box ul { padding-left: 18px; }
+  code { background: var(--accent-soft); color: var(--accent); padding: 0 4px; border-radius: 4px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header class="site-bar"><div class="in">
+  <a class="home" href="../../index.html">Mon <span>site</span></a>
+  <nav><a href="../index.html" aria-current="true">Musique</a></nav>
+  <span class="crumbs"> › <a href="../index.html">Musique</a> › Saxophone alto</span>
+</div></header>
+
+<main class="wrap">
+  <h1>Saxophone alto en Mi♭</h1>
+  <p class="lead">Des mélodies transposées pour le saxophone alto, avec le nom des notes sous chaque note. Pour chaque morceau : la partition en PDF, le fichier MusicXML (à ouvrir dans MuseScore 4), et l'assistant qui joue la partition et affiche le doigté de chaque note.</p>
+
+  <div class="info">
+    <div class="box">
+      <h3>Pourquoi la partition n'est pas dans la tonalité du disque</h3>
+      <p>Le saxophone alto est un instrument <b>en Mi♭</b> : quand tu joues un Do écrit, on entend un Mi♭. Pour sonner comme le piano, la partition du saxo est donc écrite une sixte majeure plus haut (ou une tierce mineure plus bas).</p>
+      <p>Les versions « sans altération » sont décalées d'un ton pour tomber en Do majeur écrit : plus faciles à lire, mais pas accordées avec l'enregistrement.</p>
+    </div>
+    <div class="box">
+      <h3>L'assistant</h3>
+      <ul>
+        <li><b>▶ Lire</b> (ou barre espace) : décompte, puis la note en cours clignote en orange. Son nom et son doigté s'affichent sur le côté.</li>
+        <li><b>🎤 Mode micro</b> : la partition attend que tu joues la bonne note, puis elle avance. Il te dit si tu es trop haut, trop bas ou à l'octave.</li>
+        <li>Le curseur <b>Tempo</b> ralentit la lecture : commence à 50 %.</li>
+        <li><b>Clic sur une note</b> : la lecture part de cette note. Clic à côté des notes : depuis le début de la mesure. <b>⏸ Pause</b> s'arrête là, <b>▶ Lire</b> repart de là, <b>⟲ Depuis la sélection</b> revient à la note cliquée.</li>
+      </ul>
+    </div>
+  </div>
+
+  <p><a class="btn main" href="doigtes.html">🎷 Tous les doigtés du saxophone alto (schémas)</a></p>
+  <p><a class="btn alt" href="MonSaxophone_telephone.html" download>📱 Tout l'espace Saxophone en un seul fichier (2,7 Mo, pour le téléphone)</a>
+    <span class="meta">Liste des morceaux, assistant, accompagnement, doigtés et la page Gasba et zokra dans un seul fichier HTML qui marche sans Internet. Copie-le sur le téléphone et ouvre-le avec Chrome. Les PDF n'y sont pas.</span></p>
+
+  <h2>Partitions</h2>
+
+  <article class="piece" id="anniversaire">
+    <div class="piece-head">
+      <div><h3>Joyeux anniversaire</h3><div class="meta">Mildred et Patty Hill (domaine public) · écrite le 28/11/2026 · 🎹 fond musical avec les accords</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Version simplifiée : Do majeur écrit, aucune altération</b>
+        <span class="meta">9 mesures à 3/4, de Sol4 à Sol5 : le registre du milieu, ni trop grave ni trop aigu (une seule note avec la clé d'octave haute : le Sol5 de « cher… »). « Joy-eux » en deux croches égales, plus simple que le rythme habituel.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.html?p=joyeux_anniversaire_sax_alto">▶ Jouer avec l'assistant</a>
+          <a class="btn alt" href="partitions/joyeux_anniversaire_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/joyeux_anniversaire_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <article class="piece">
+    <div class="piece-head">
+      <div><h3>Can't Help Falling in Love</h3><div class="meta">Creatore, Peretti et Weiss (1961) · d'après une version piano gratuite de MuseScore.com</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Version facile : Do majeur écrit, sans altération</b>
+        <span class="meta">Un ton plus bas que le disque. La plus simple à lire.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.html?p=can_t_help_falling_in_love_sax_alto">▶ Jouer avec l'assistant</a>
+          <a class="btn alt" href="partitions/can_t_help_falling_in_love_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/can_t_help_falling_in_love_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+      <div class="version">
+        <b>Version du disque : 2 dièses à la clé</b>
+        <span class="meta">Dans la tonalité de l'enregistrement : à utiliser pour jouer par-dessus la chanson.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.html?p=can_t_help_falling_in_love_original_sax_alto">▶ Jouer avec l'assistant</a>
+          <a class="btn alt" href="partitions/can_t_help_falling_in_love_original_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/can_t_help_falling_in_love_original_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+    <details class="pdf"><summary>Voir la partition (version facile)</summary><embed src="partitions/can_t_help_falling_in_love_sax_alto.pdf" type="application/pdf"></details>
+  </article>
+
+  <article class="piece">
+    <div class="piece-head">
+      <div><h3>Son queste le speranze</h3><div class="meta">Antonio Salieri, <i>Axur, re d'Ormus</i> (1788) · transcrite depuis une vidéo YouTube</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Do majeur écrit, sans altération, de Mi4 à Sol5</b>
+        <span class="meta">Transcription automatique (voix isolée par Demucs, hauteurs par pYIN) : les notes sont fiables, le rythme est approximatif. Le corriger à l'oreille dans MuseScore 4 si besoin.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.html?p=salieri_son_queste_le_speranze">▶ Jouer avec l'assistant</a>
+          <a class="btn alt" href="partitions/salieri_son_queste_le_speranze.pdf">PDF</a>
+          <a class="btn alt" href="partitions/salieri_son_queste_le_speranze.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+    <details class="pdf"><summary>Voir la partition</summary><embed src="partitions/salieri_son_queste_le_speranze.pdf" type="application/pdf"></details>
+  </article>
+
+  <article class="piece" id="azzurro">
+    <div class="piece-head">
+      <div><h3>Azzurro</h3><div class="meta">Paolo Conte, chantée par Adriano Celentano (1968) · transposée le 04/11/2026 depuis une partition piano scannée (« azzurro_piano_a_transposer.pdf »)</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Version du disque : Sol mineur / Sol majeur écrit, avec les accords</b>
+        <span class="meta">106 mesures, de Ré4 à Si♭5. Accords transposés pour le sax (B♭m → Gm, F7 → D7…). La partition d'origine était scannée : chaque mesure a été relue à la main. Deux notes graves peu nettes dans le scan sont à vérifier à l'oreille : la ronde des mesures 4, 35 et 66 (La écrit) et la note grave de la mesure 18 (Mi écrit).</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.html?p=azzurro_sax_alto">▶ Jouer avec l'assistant</a>
+          <a class="btn alt" href="partitions/azzurro_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/azzurro_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+    <details class="pdf"><summary>Voir la partition</summary><embed src="partitions/azzurro_sax_alto.pdf" type="application/pdf"></details>
+  </article>
+
+  <article class="piece" id="sapore">
+    <div class="piece-head">
+      <div><h3>Sapore di sale</h3><div class="meta">Gino Paoli (1963) · partition sax trouvée dans Téléchargements (16/10/2026), nom des notes ajouté le 14/11/2026</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Version grave : Ré majeur écrit (2 dièses : fa♯, do♯)</b>
+        <span class="meta">Ajoutée le 25/11/2026. Une quinte plus bas que le disque, de Si3 à Mi5 : presque tout se joue sans la clé d'octave. Une octave entière plus bas est impossible au sax alto (il faudrait descendre sous sa note la plus grave). 37 notes avec dièse au lieu de 59. Six Si graves (mesures 3 et 20), à jouer avec le petit doigt gauche.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.html?p=sapore_di_sale_grave_sax_alto">▶ Jouer avec l'assistant</a>
+          <a class="btn alt" href="partitions/sapore_di_sale_grave_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/sapore_di_sale_grave_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+      <div class="version">
+        <b>Version facile : Sol majeur écrit (1 dièse : fa♯)</b>
+        <span class="meta">Ajoutée le 25/11/2026. Un ton plus bas que le disque, de Mi4 à La5. Seulement 7 notes avec dièse dans tout le morceau.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.html?p=sapore_di_sale_sax_alto">▶ Jouer avec l'assistant</a>
+          <a class="btn alt" href="partitions/sapore_di_sale_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/sapore_di_sale_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+      <div class="version">
+        <b>Version du disque : La majeur écrit (3 dièses : fa♯, do♯, sol♯)</b>
+        <span class="meta">172 notes, de Fa♯4 à Si5.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.html?p=sapore_di_sale_original_sax_alto">▶ Jouer avec l'assistant</a>
+          <a class="btn alt" href="partitions/sapore_di_sale_original_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/sapore_di_sale_original_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+  <article class="piece" id="maracaibo">
+    <div class="piece-head">
+      <div><h3>Maracaibo</h3><div class="meta">Lou Colombo / Raffaella Carrà · recopiée le 17/11/2026 depuis tes 4 captures WhatsApp (mesure 111, cachée par le lecteur, est devinée) · 🎹 fond musical avec les accords de la partition</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Version du disque : Si mineur écrit (2 dièses : fa♯, do♯)</b>
+        <span class="meta">577 notes, de Mi4 à Si5.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.html?p=maracaibo_original_sax_alto">▶ Jouer avec l'assistant</a>
+          <a class="btn alt" href="partitions/maracaibo_original_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/maracaibo_original_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+      <div class="version">
+        <b>Version facile : La mineur écrit (aucune altération à l'armure)</b>
+        <span class="meta">2 demi-tons plus bas que le disque · de Ré4 à La5.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.html?p=maracaibo_sax_alto">▶ Jouer avec l'assistant</a>
+          <a class="btn alt" href="partitions/maracaibo_sax_alto.pdf">PDF</a>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <article class="piece" id="pizzica">
+    <div class="piece-head">
+      <div><h3>Pizzica di Santu Paulu</h3><div class="meta">Traditionnel du Salento, élaboration Bruno Bizzarri · 3 instruments : <b>saxophone alto</b> (à la place de l'accordéon), guitare, percussions · relevée le 20/11/2026 depuis la partition affichée sur MuseScore · copie pour ton travail personnel, à ne pas diffuser</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Sax alto en accompagnement : Do majeur écrit (aucune altération)</b>
+        <span class="meta">86 mesures à 6/8, 95 notes pour le sax, de Si4 à Si5. Tout le morceau est monté d'un demi-ton par rapport à l'original (mi bémol majeur au lieu de ré majeur) pour que le sax n'ait ni dièse ni bémol. Mesures 6 à 22 et 70 à 86 : la mélodie de l'accordéon (la fin est descendue d'une octave). Mesures 23 à 69 : une note tenue par accord (fa sur SI♭7, mi sur MI♭). La guitare et les percussions se font entendre pendant la lecture (cases dans la barre).</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.html?p=pizzica_santu_paulu_sax_alto">▶ Jouer avec l'assistant</a>
+          <a class="btn alt" href="partitions/pizzica_santu_paulu_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+  <article class="piece" id="debutant">
+    <div class="piece-head">
+      <div><h3>Trois chansons pour débuter</h3><div class="meta">PDF trouvés dans Téléchargements (16/10/2026), lus par lecture optique (Audiveris) le 14/11/2026, nom des notes ajouté</div></div>
+    </div>
+    <div class="versions">
+      <div class="version"><b>Mary had a little lamb</b><span class="meta">Fa majeur écrit (1 bémol, jamais joué) · Fa4 à Do5 · 26 notes</span>
+        <div class="actions"><a class="btn main" href="assistant.html?p=mary_had_a_little_lamb_original_sax_alto">▶ Jouer avec l'assistant</a><a class="btn alt" href="partitions/mary_had_a_little_lamb_original_sax_alto.pdf">PDF</a></div></div>
+      <div class="version"><b>Ode à la joie</b><span class="meta">Sol majeur écrit (1 dièse, jamais joué) · Ré4 à Ré5 · 62 notes</span>
+        <div class="actions"><a class="btn main" href="assistant.html?p=ode_a_la_joie_original_sax_alto">▶ Jouer avec l'assistant</a><a class="btn alt" href="partitions/ode_a_la_joie_original_sax_alto.pdf">PDF</a></div></div>
+      <div class="version"><b>Au clair de la lune</b><span class="meta">Do majeur écrit, sans altération · Sol4 à Mi5 · 44 notes</span>
+        <div class="actions"><a class="btn main" href="assistant.html?p=au_clair_de_la_lune_original_sax_alto">▶ Jouer avec l'assistant</a><a class="btn alt" href="partitions/au_clair_de_la_lune_original_sax_alto.pdf">PDF</a></div></div>
+    </div>
+  </article>
+  <article class="piece" id="mozart">
+    <div class="piece-head">
+      <div><h3>Klavierstück K.33b (Mozart)</h3><div class="meta">Duo pour violons (arr. Mark Phillips) trouvé dans Téléchargements, voix du violon 1 lue par lecture optique le 15/11/2026, nom des notes ajouté</div></div>
+    </div>
+    <div class="versions">
+      <div class="version"><b>Do majeur écrit, aucune altération</b><span class="meta">Mi4 à La5 · 129 notes · 2/4, deux parties avec reprises · 1 demi-ton au-dessus de l'arrangement violon</span>
+        <div class="actions"><a class="btn main" href="assistant.html?p=mozart_k33b_sax_alto">▶ Jouer avec l'assistant</a><a class="btn alt" href="partitions/mozart_k33b_sax_alto.pdf">PDF</a><a class="btn alt" href="partitions/mozart_k33b_sax_alto.musicxml" download>MusicXML</a></div></div>
+    </div>
+  </article>
+  <!--NOUVEAUX-->
+
+  <p>Les mêmes chansons existent pour la flûte à bec : <a href="../flute/index.html#chansons">Flûte › Mes chansons</a>.</p>
+
+  <h2>Ajouter une nouvelle partition</h2>
+  <div class="box">
+    <p>Les outils restent dans <code>Documents\Saxophone</code> (MuseScore 4, Audiveris, Demucs, music21).</p>
+    <ul>
+      <li>Adapter une partition piano téléchargée (.mxl) : <code>python sources\preparer.py telechargements\&lt;fichier&gt;.mxl --titre "..."</code>. Ajouter <code>--original</code> pour garder la tonalité du disque.</li>
+      <li>Copier ensuite le PDF et le <code>.musicxml</code> produits dans <code>MonSite\musique\saxophone\partitions\</code>, lancer <code>python -I maj_partitions.py</code> dans ce dossier, puis ajouter le morceau sur cette page.</li>
+      <li>Pour une partition qui n'est pas encore sur le site : glisser le PDF ou le MusicXML sur <code>Documents\Saxophone\assistant.bat</code>.</li>
+    </ul>
+  </div>
+</main>
+</body>
+</html>

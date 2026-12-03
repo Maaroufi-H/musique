@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doigtés saxophone alto</title>
+<link rel="stylesheet" href="../../assets/site.css">
+<style>
+  :root { --bg:#faf8f4; --fg:#222; --mut:#666; --card:#fff; --line:#d8d2c6; --on:#1b1b1b; --off:#fff; --acc:#b4412a; --hl:#fdeee8; --key:#e8590c; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#171717; --fg:#eee; --mut:#aaa; --card:#222; --line:#444; --on:#f2f2f2; --off:#222; --acc:#ff8a6b; --hl:#3a2620; --key:#ff922b; } }
+  :root[data-theme="dark"] { --bg:#171717; --fg:#eee; --mut:#aaa; --card:#222; --line:#444; --on:#f2f2f2; --off:#222; --acc:#ff8a6b; --hl:#3a2620; --key:#ff922b; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui, sans-serif; }
+  .page { max-width:1100px; margin:0 auto; padding:16px; }
+  h1 { margin:8px 0 4px; } h2 { margin:28px 0 8px; border-bottom:2px solid var(--line); padding-bottom:4px; }
+  .mut { color:var(--mut); }
+  .legend { display:flex; flex-wrap:wrap; gap:8px 18px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:14px; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(132px, 1fr)); gap:10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px 4px 8px; text-align:center; }
+  .card.alt { background:var(--hl); border-color:var(--acc); }
+  .card h3 { margin:0; font-size:18px; } .card small { color:var(--mut); display:block; font-size:12px; line-height:1.3; }
+  svg.d { width:104px; height:auto; display:block; margin:4px auto; }
+  .t { fill:var(--off); stroke:var(--fg); stroke-width:1.4; } .t.on { fill:var(--on); }
+  .s { fill:var(--off); stroke:var(--mut); stroke-width:1.1; } .s.on { fill:var(--key); stroke:var(--key); }
+  .lb { font-size:8px; fill:var(--mut); font-family:system-ui; }
+  .filtre { margin:10px 0; display:flex; gap:8px; flex-wrap:wrap; }
+  .filtre button { font:inherit; font-size:14px; padding:5px 12px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; }
+  .filtre button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
+  ul { padding-left:20px; }
+</style>
+</head>
+<body>
+<header class="site-bar"><div class="in">
+  <a class="home" href="../../index.html">Mon <span>site</span></a>
+  <nav><a href="../index.html" aria-current="true">Musique</a></nav>
+  <span class="crumbs"> › <a href="../index.html">Musique</a> › <a href="index.html">Saxophone</a> › Doigtés</span>
+</div></header>
+
+<div class="page">
+  <h1>Doigtés du saxophone alto (Mi♭)</h1>
+  <p class="mut">Toutes les notes, du Si♭ grave au Fa♯ suraigu, en <b>notes écrites</b> (celles de ta partition). Sous chaque nom : le son réel entendu (une sixte plus bas). Doigtés standards ; les cartes colorées sont des doigtés alternatifs.</p>
+
+  <div class="legend" id="legende"></div>
+  <div class="filtre" id="filtre"></div>
+  <div id="contenu"></div>
+
+  <h2>À retenir</h2>
+  <ul>
+    <li><b>Deux octaves avec les mêmes doigts</b> : de Ré5 à Do♯6, on reprend le doigté de Ré4 à Do♯5 et on ajoute la <b>clé d'octave</b> (pouce gauche).</li>
+    <li><b>Do♯5 = aucun doigt</b> ; Do♯6 = clé d'octave seule.</li>
+    <li><b>Si♭</b> : trois façons. <i>Bis</i> (index gauche à cheval sur la petite clé) pour les gammes en bémol ; <i>1 + 1</i> (index gauche + index droit) ; <i>clé latérale</i> (tranche de la main droite) pour les passages chromatiques.</li>
+    <li><b>Notes graves</b> (Do♯4 et en dessous) : tous les doigts posés + un petit doigt. Souffle large et lent.</li>
+    <li><b>Suraigu</b> (Ré6 et au-dessus) : clé d'octave + clés de <b>paume</b> de la main gauche, puis clé latérale Mi aigu et Fa♯ aigu (si ton saxo l'a).</li>
+  </ul>
+  <p class="mut">Doigtés standards du saxophone alto moderne (système Boehm, valable aussi pour ténor et soprano). Source du modèle : le schéma téléchargé le 16/10/2026 (saxo-alto-doigtes.html), complété.</p>
+</div>
+
+<script>
+// Touches : o = octave (pouce) ; L1 L2 L3 = index, majeur, annulaire gauches ; bis = petite clé Si♭ ;
+// gs = Sol♯, cs = Do♯ grave, b = Si grave, bb = Si♭ grave (petit doigt gauche) ;
+// R1 R2 R3 = main droite ; c = Do grave, eb = Mib (petit doigt droit) ;
+// sc = Do latéral, sbb = Si♭ latéral, se = Mi aigu latéral, fs = Fa♯ aigu (tranche main droite) ;
+// pd = Ré, peb = Mib, pf = Fa (clés de paume, main gauche).
+const T = {
+  o:["r",6,28,22,11,"octave"], pd:["e",98,26,"Ré"], peb:["e",98,40,"Mib"], pf:["e",98,54,"Fa"],
+  L1:["c",60,48], bis:["c",60,67,5], L2:["c",60,86], L3:["c",60,124],
+  gs:["r",14,142,18,9,"Sol♯"], cs:["r",6,157,18,8,"Do♯"], b:["r",6,169,18,8,"Si"], bb:["r",6,181,18,8,"Si♭"],
+  sc:["r",92,200,18,9,"Do"], sbb:["r",92,213,18,9,"Si♭"], se:["r",92,226,18,9,"Mi"], fs:["r",92,239,18,9,"Fa♯"],
+  R1:["c",60,212], R2:["c",60,250], R3:["c",60,288],
+  c:["r",14,306,18,9,"Do"], eb:["r",36,306,18,9,"Mib"]
+};
+function schema(keys){
+  const on = new Set(keys.split(" ").filter(Boolean));
+  let h = `<svg class="d" viewBox="0 0 120 322" role="img" aria-label="doigté">`;
+  h += `<text class="lb" x="60" y="14" text-anchor="middle">main gauche</text><text class="lb" x="98" y="16" text-anchor="middle">paume</text>`;
+  h += `<line x1="20" y1="194" x2="100" y2="194" stroke="var(--line)" stroke-dasharray="3"/>`;
+  h += `<text class="lb" x="60" y="190" text-anchor="middle">main droite</text>`;
+  for (const [id, d] of Object.entries(T)) {
+    const cls = (d[0] === "c" && !d[3] ? "t" : "s") + (on.has(id) ? " on" : "");
+    if (d[0] === "c") h += `<circle class="${cls}" cx="${d[1]}" cy="${d[2]}" r="${d[3] || 13}"/>`;
+    else if (d[0] === "e") h += `<ellipse class="${cls}" cx="${d[1]}" cy="${d[2]}" rx="10" ry="6"/><text class="lb" x="${d[1]-12}" y="${d[2]+3}" text-anchor="end">${d[3]}</text>`;
+    else { h += `<rect class="${cls}" x="${d[1]}" y="${d[2]}" width="${d[3]}" height="${d[4]}" rx="3"/>`;
+           if (d[5]) h += `<text class="lb" x="${d[1] + (d[1] > 60 ? -3 : d[3] + 3)}" y="${d[2] + 7}" text-anchor="${d[1] > 60 ? "end" : "start"}">${d[5]}</text>`; }
+  }
+  return h + `</svg>`;
+}
+const NOMS = ["Do","Do♯","Ré","Mi♭","Mi","Fa","Fa♯","Sol","Sol♯","La","Si♭","Si"];
+const nom = m => NOMS[m % 12] + (Math.floor(m / 12) - 1);
+const M = "L1 L2 L3", D = "R1 R2 R3";
+// doigtés de base (première octave : Si♭3 à Do♯5) ; midi = note écrite
+const BAS = {
+  58:[M+" "+D+" bb"], 59:[M+" "+D+" b"], 60:[M+" "+D+" c"], 61:[M+" "+D+" cs"], 62:[M+" "+D], 63:[M+" "+D+" eb"],
+  64:[M+" R1 R2"], 65:[M+" R1"], 66:[M+" R2"], 67:[M], 68:[M+" gs"], 69:["L1 L2"],
+  70:["L1 bis", ["L1 R1","1 + 1"], ["L1 sbb","clé latérale"]], 71:["L1"], 72:["L2", ["L1 sc","clé latérale Do"]], 73:[""]
+};
+const NOTES = [];
+for (let m = 58; m <= 73; m++) NOTES.push({ m, v: BAS[m], groupe: m <= 63 ? "Graves" : "Médium" });
+for (let m = 74; m <= 85; m++) NOTES.push({ m, v: BAS[m - 12].map(x => Array.isArray(x) ? ["o " + x[0], x[1]] : "o " + x), groupe: "Aigu (clé d'octave)" });
+const SUR = { 86:"o pd", 87:"o pd peb", 88:"o pd peb se", 89:"o pd peb pf se", 90:"o pd peb pf se fs" };
+for (const m in SUR) NOTES.push({ m:+m, v:[SUR[m]], groupe:"Suraigu (clés de paume)", note: +m === 90 ? "si ton saxo a la clé Fa♯ aigu" : "" });
+// légende
+const L = [["t on","doigt posé (rond)"],["t","doigt levé"],["s on","clé à appuyer"],["s","clé non utilisée"]];
+document.getElementById("legende").innerHTML = L.map(([c,t]) =>
+  `<span><svg width="18" height="18"><circle class="${c}" cx="9" cy="9" r="7"/></svg>${t}</span>`).join("") +
+  `<span>octave = pouce gauche · paume = clés sous la paume gauche · clés latérales = tranche de la main droite</span>`;
+// filtre + rendu
+const GROUPES = ["Toutes", "Graves", "Médium", "Aigu (clé d'octave)", "Suraigu (clés de paume)", "Alternatifs"];
+let choix = "Toutes";
+function rendu() {
+  let h = "";
+  for (const g of GROUPES.slice(1)) {
+    if (choix !== "Toutes" && choix !== g) continue;
+    const cartes = [];
+    for (const n of NOTES) n.v.forEach((x, i) => {
+      const alt = Array.isArray(x), keys = alt ? x[0] : x, lib = alt ? x[1] : "";
+      if ((g === "Alternatifs") !== alt || (!alt && n.groupe !== g)) return;
+      cartes.push(`<div class="card${alt ? " alt" : ""}"><h3>${nom(n.m)}</h3><small>son réel : ${nom(n.m - 9)}</small>` +
+        schema(keys) + `<small>${lib || (keys === "" ? "aucun doigt" : keys === "o" ? "octave seule" : "")}${n.note ? n.note : ""}</small></div>`);
+    });
+    h += `<h2>${g}</h2><div class="grid">${cartes.join("")}</div>`;
+  }
+  document.getElementById("contenu").innerHTML = h;
+  document.getElementById("filtre").innerHTML = GROUPES.map(g => `<button class="${g === choix ? "on" : ""}">${g}</button>`).join("");
+  document.querySelectorAll("#filtre button").forEach(b => b.onclick = () => { choix = b.textContent; rendu(); });
+}
+rendu();
+</script>
+</body>
+</html>

@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doigtés flûte soprano</title>
+<style>
+  :root {
+    --bg: #f7f5f0;
+    --paper: #ffffff;
+    --ink: #1f2328;
+    --muted: #6b6f76;
+    --line: #d9d5cc;
+    --closed: #1f2328;
+    --alt: #8d939b;
+    --body: #efe6d6;
+    --accent: #b3541e;
+    --accent-soft: #f6e6db;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #16181b; --paper: #1f2226; --ink: #eceae6; --muted: #a2a6ad;
+      --line: #3a3e44; --closed: #eceae6; --alt: #8d939b; --body: #2c2a26;
+      --accent: #e48a52; --accent-soft: #3a2a20;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #16181b; --paper: #1f2226; --ink: #eceae6; --muted: #a2a6ad;
+    --line: #3a3e44; --closed: #eceae6; --alt: #8d939b; --body: #2c2a26;
+    --accent: #e48a52; --accent-soft: #3a2a20;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 32px 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 16px 0; }
+  .controls span { color: var(--muted); margin-right: 4px; }
+  .controls button {
+    font: inherit; padding: 6px 14px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--paper); color: var(--ink);
+  }
+  .controls button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .info { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .box { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .box h3 { margin: 0 0 6px; font-size: 15px; }
+  .box p, .box ul { margin: 4px 0; }
+  .box ul { padding-left: 18px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .legend div { display: flex; align-items: center; gap: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 10px 8px 8px; text-align: center; break-inside: avoid; }
+  .card.diff { border-color: var(--accent); }
+  .card.wide { grid-column: span 2; }
+  .name { font-size: 20px; font-weight: 700; line-height: 1.1; }
+  .name small { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .en { color: var(--muted); font-size: 12px; }
+  .figs { display: flex; justify-content: center; gap: 4px; margin-top: 4px; }
+  .fig { display: flex; flex-direction: column; align-items: center; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+  .tag.alt { background: transparent; color: var(--muted); border: 1px dashed var(--line); }
+  .staff { display: block; margin: 2px auto 0; }
+  .scale { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+  .scale .card { padding: 8px 2px; }
+  .scale .name { font-size: 17px; }
+  .scale .figs { gap: 0; }
+  .scale .fig svg { width: 48px; height: auto; }
+  @media (max-width: 700px) {
+    .scale { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+  }
+  .anatomy { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
+  .nav { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
+  .nav a { color: var(--ink); text-decoration: none; padding: 5px 12px; border-radius: 8px; background: var(--paper); border: 1px solid var(--line); font-size: 14px; }
+  .nav a:hover { border-color: var(--ink); }
+  h2.big { font-size: 23px; margin-top: 44px; padding-top: 16px; border-top: 2px solid var(--line); }
+  .tips { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 12px; }
+  .tip { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; break-inside: avoid; }
+  .tip h3 { margin: 0 0 6px; font-size: 16px; }
+  .tip .num { display: inline-block; width: 24px; height: 24px; line-height: 24px; text-align: center; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 13px; margin-right: 6px; }
+  .tip p, .tip ul { margin: 6px 0; }
+  .tip ul { padding-left: 18px; }
+  .key { background: var(--accent-soft); color: var(--accent); padding: 0 5px; border-radius: 4px; font-weight: 600; }
+  table.trouble { width: 100%; border-collapse: collapse; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-top: 12px; }
+  table.trouble th, table.trouble td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.trouble th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .routine { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .routine div { flex: 1 1 150px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .routine b { display: block; font-size: 20px; }
+  .piece { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 14px; break-inside: avoid; }
+  .piece-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+  .piece h3 { margin: 0; font-size: 19px; }
+  .piece .meta { color: var(--muted); font-size: 13px; }
+  .lvl { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+  .lvl1 { background: #e3f1e4; color: #24632b; border-color: #b9dcbd; }
+  .lvl2 { background: #e5eef8; color: #1f4f82; border-color: #bcd3ec; }
+  .lvl3 { background: #fbf0d9; color: #7a5200; border-color: #ecd59f; }
+  .lvl4 { background: #f8e1e1; color: #8a2424; border-color: #e7b9b9; }
+  .score { width: 100%; height: auto; display: block; margin-top: 8px; }
+  .score .on ellipse, .score .on line.stem { fill: var(--accent); stroke: var(--accent); }
+  .score .on text { fill: var(--accent); font-weight: 700; }
+  .player { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .player button { font: inherit; font-size: 14px; padding: 5px 14px; border-radius: 8px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper); cursor: pointer; }
+  .player button.stop { background: var(--paper); color: var(--ink); }
+  .player input { width: 110px; }
+  .piece .advice { margin: 8px 0 0; font-size: 14px; }
+  .used { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-top: 8px; }
+  .used .card { padding: 6px 2px; }
+  .used .name { font-size: 14px; }
+  .used .en { font-size: 10px; }
+  .used .fig svg { width: 40px; height: auto; }
+  .used .figs { gap: 0; }
+  .used .tag { font-size: 9px; padding: 0 3px; }
+  details.fing summary { cursor: pointer; margin-top: 10px; font-size: 14px; color: var(--muted); }
+  .links { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+  .links a { color: var(--accent); font-weight: 600; }
+  @media print {
+    body { background: #fff; font-size: 12px; }
+    .controls { display: none; }
+    .wrap { padding: 0; max-width: none; }
+    h2 { break-after: avoid; margin-top: 18px; }
+    .grid { grid-template-columns: repeat(6, 1fr); gap: 6px; }
+    .card, .box { border-color: #bbb; }
+    .octave { break-before: page; }
+    .octave:last-of-type { break-before: auto; }
+    .nav, .player, details.fing { display: none; }
+    h2.big { break-before: page; border-top: none; margin-top: 0; }
+    .piece { border-color: #bbb; }
+  }
+</style>
+<link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<header class="site-bar"><div class="in">
+  <a class="home" href="../../index.html">Mon <span>site</span></a>
+  <nav><a href="../index.html" aria-current="true">Musique</a></nav>
+  <span class="crumbs"> › <a href="../index.html">Musique</a> › Flûte soprano · <a href="doigtes_flute_soprano.pdf">PDF</a></span>
+</div></header>
+<div class="wrap">
+  <h1>Doigtés de la flûte à bec soprano</h1>
+  <p class="sub">Toutes les notes, de Do grave à Ré suraigu, avec les dièses et les bémols. D'après la tablature Yamaha VHH0030, avec les notes en Do, Ré, Mi…</p>
+  <nav class="nav">
+    <a href="#doigtes">Doigtés</a>
+    <a href="#bien-jouer">Bien jouer : techniques et astuces</a>
+    <a href="#partitions">Partitions</a>
+    <a href="#chansons">Mes chansons</a>
+    <a href="#bibliotheques">Trouver d'autres partitions</a>
+  </nav>
+  <span id="doigtes"></span>
+
+  <div class="controls" role="group" aria-label="Système de doigté">
+    <span>Ma flûte est en système :</span>
+    <button data-sys="both" aria-pressed="true">Je ne sais pas (les deux)</button>
+    <button data-sys="G" aria-pressed="false">Allemand</button>
+    <button data-sys="B" aria-pressed="false">Baroque</button>
+  </div>
+
+  <div class="info">
+    <div class="box">
+      <h3>Lire un schéma</h3>
+      <div class="anatomy">
+        <div id="anatomy"></div>
+        <div>
+          <p><b>P</b> = trou du pouce gauche, <b>dessous</b> la flûte.</p>
+          <p><b>1 2 3</b> = main gauche (index, majeur, annulaire).</p>
+          <p><b>4 5 6 7</b> = main droite (index, majeur, annulaire, auriculaire).</p>
+          <p>Les trous <b>6</b> et <b>7</b> sont doubles : un grand trou et un petit à côté.</p>
+        </div>
+      </div>
+    </div>
+    <div class="box">
+      <h3>Légende</h3>
+      <div class="legend" id="legend"></div>
+      <ul>
+        <li><b>Pouce pincé</b> : on laisse une petite fente ouverte en pliant le pouce (avec l'ongle). C'est ce qui fait passer à l'octave aiguë.</li>
+        <li><b>Trou double à moitié</b> : on bouche le grand trou, le petit reste ouvert.</li>
+        <li>Le signe <b>♯ (dièse)</b> monte d'un demi-ton, <b>♭ (bémol)</b> descend d'un demi-ton. Do♯ et Ré♭ sont la même note sur la flûte.</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>Allemand ou baroque ? Comment savoir</h3>
+      <p>Sur la notice, <b>G</b> veut dire système allemand et <b>B</b> système baroque. Ce ne sont pas des notes. Seuls Fa, Fa♯ et Sol♯ aigu changent d'un système à l'autre (cadre orange).</p>
+      <ul>
+        <li><b>Regarder les trous 4 et 5</b> : si le trou 5 (majeur droit) est nettement plus petit que le trou 4, c'est allemand. S'ils sont presque pareils ou si le 4 est plus petit, c'est baroque.</li>
+        <li><b>Tester</b> : boucher P, 1, 2, 3 et 4 seulement. Si le Fa sonne juste, c'est allemand. S'il sonne faux, trop haut, c'est baroque.</li>
+        <li>Chez Yamaha, un modèle qui finit par <b>B</b> (ex. YRS-24B) est baroque. Sans B (ex. YRS-23), il est allemand.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>La gamme de Do majeur</h2>
+  <p class="sub">Do, Ré, Mi, Fa, Sol, La, Si, Do : les huit notes à connaître en premier.</p>
+  <div class="scale" id="scale"></div>
+
+  <section class="octave">
+    <h2>Octave grave</h2>
+    <p class="sub">Le pouce bouche entièrement son trou.</p>
+    <div class="grid" id="oct1"></div>
+  </section>
+  <section class="octave">
+    <h2>Octave aiguë</h2>
+    <p class="sub">À partir du Mi aigu, le pouce est pincé (fente ouverte).</p>
+    <div class="grid" id="oct2"></div>
+  </section>
+  <section class="octave">
+    <h2>Notes suraiguës</h2>
+    <p class="sub">Difficiles : pouce pincé, souffle plus rapide et plus fort.</p>
+    <div class="grid" id="oct3"></div>
+  </section>
+
+  <h2 class="big" id="bien-jouer">Bien jouer : faire sortir de belles notes</h2>
+  <p class="sub">Sur une flûte à bec, un beau son vient surtout de trois choses : un souffle doux et régulier, des trous bien bouchés et un coup de langue net au début de chaque note.</p>
+
+  <div class="tips">
+    <div class="tip">
+      <h3><span class="num">1</span>Tenir la flûte</h3>
+      <ul>
+        <li>La <b>main gauche en haut</b>, la main droite en bas. Le pouce gauche bouche le trou de derrière.</li>
+        <li>Le <b>pouce droit soutient la flûte</b> par-dessous, à peu près entre les trous 4 et 5. C'est lui qui porte le poids, pas les doigts.</li>
+        <li>La flûte part vers le bas, à environ <b>45°</b> du corps. Les coudes restent détendus, loin du ventre.</li>
+        <li>Tournez la partie du bas (le pied, la pièce qui porte le trou 7) pour que le trou 7 arrive <b>pile sous l'auriculaire droit</b>, sans tendre le doigt.</li>
+      </ul>
+    </div>
+    <div class="tip">
+      <h3><span class="num">2</span>Les lèvres</h3>
+      <ul>
+        <li>Posez le bec <b>sur la lèvre du bas</b> et fermez doucement la lèvre du haut dessus. Les dents ne touchent pas la flûte.</li>
+        <li>N'enfoncez que le bout du bec, environ 1 cm. Plus loin, le son devient sale.</li>
+        <li>Lèvres souples, comme pour dire « ou ». Ne pincez pas.</li>
+      </ul>
+    </div>
+    <div class="tip">
+      <h3><span class="num">3</span>Le souffle, le secret du beau son</h3>
+      <ul>
+        <li>Soufflez un air <b>chaud et lent</b>, comme pour faire de la buée sur une vitre. Jamais comme pour éteindre une bougie.</li>
+        <li>Les <b>notes graves</b> (Do, Ré, Mi grave) demandent le souffle <b>le plus doux</b>. Si vous soufflez trop, elles sautent à l'octave ou couinent.</li>
+        <li>Les <b>notes aiguës</b> demandent un air <b>plus rapide</b>, mais pas beaucoup plus fort.</li>
+        <li>Gardez le même souffle du début à la fin de la note. Un souffle qui faiblit fait baisser la note, et le son devient faux.</li>
+        <li>Respirez par la bouche, avec le ventre, et prévoyez vos respirations à la fin des phrases.</li>
+      </ul>
+    </div>
+    <div class="tip">
+      <h3><span class="num">4</span>Le coup de langue</h3>
+      <ul>
+        <li>Commencez chaque note en disant <span class="key">tu</span> sans voix : le bout de la langue touche derrière les dents du haut, puis libère l'air.</li>
+        <li>Pour un son plus doux et lié, dites <span class="key">du</span>.</li>
+        <li>Pour enchaîner des notes sans coupure (legato), donnez un coup de langue seulement sur la première note et changez les doigts sans arrêter l'air.</li>
+        <li>Pour les passages rapides, plus tard : alternez <span class="key">tu-ku</span> ou <span class="key">du-gu</span> (double coup de langue).</li>
+        <li>Ne commencez jamais une note juste en « poussant » l'air avec la gorge ou le ventre : le son arrive mou et en retard.</li>
+      </ul>
+    </div>
+    <div class="tip">
+      <h3><span class="num">5</span>Bien boucher les trous</h3>
+      <ul>
+        <li>Bouchez avec la <b>pulpe</b> du doigt (la partie plate et charnue), pas avec le bout.</li>
+        <li>Les doigts restent <b>plats et détendus</b>. Pas besoin d'appuyer fort : il suffit que le trou soit bien recouvert.</li>
+        <li>Quand un doigt se lève, il reste <b>tout près du trou</b>, à 1 ou 2 cm. Les doigts vont ainsi plus vite et plus juste.</li>
+        <li>Si une note grave siffle ou couine, il y a presque toujours <b>un trou mal bouché</b>. Regardez vos doigts dans un miroir. Après un doigt pressé contre un trou, vous devez en voir la petite marque ronde sur la peau.</li>
+      </ul>
+    </div>
+    <div class="tip">
+      <h3><span class="num">6</span>Le pouce pincé pour les aigus</h3>
+      <ul>
+        <li>Pliez le pouce gauche pour que <b>l'ongle</b> se place dans le trou et laisse une petite fente en haut, environ un tiers du trou.</li>
+        <li>Fente trop grande : la note est instable et criarde. Fente trop petite : la note grave sort à la place de l'aiguë.</li>
+        <li>Exercice : jouez Mi grave, puis pincez le pouce sans bouger les autres doigts et soufflez un peu plus vite. Le Mi aigu doit sortir.</li>
+      </ul>
+    </div>
+    <div class="tip">
+      <h3><span class="num">7</span>Les trous doubles 6 et 7</h3>
+      <ul>
+        <li>Pour un Do grave, l'annulaire et l'auriculaire droits doivent couvrir <b>les deux petits trous à la fois</b>. Placez le doigt un peu en biais.</li>
+        <li>Pour les dièses (Do♯, Ré♯, Sol♯), glissez légèrement le doigt pour <b>ne couvrir que le grand trou</b>. Le petit reste ouvert.</li>
+        <li>Entraînez-vous lentement : Ré, Ré♯, Ré, Ré♯… en écoutant si la note change bien d'un demi-ton.</li>
+      </ul>
+    </div>
+    <div class="tip">
+      <h3><span class="num">8</span>Jouer juste</h3>
+      <ul>
+        <li>Plus de souffle fait monter la note, moins de souffle la fait baisser. C'est le premier réglage de la justesse.</li>
+        <li>Utilisez une application d'<b>accordeur</b> gratuite sur votre téléphone : tenez une note et visez le centre.</li>
+        <li>Toute la flûte est trop haute ? Tirez un peu la tête de la flûte, 2 à 3 mm. Trop basse ? Enfoncez-la.</li>
+        <li>Jouez avec un <b>métronome</b>, ou avec Complete Rhythm Trainer pour travailler le rythme.</li>
+      </ul>
+    </div>
+    <div class="tip">
+      <h3><span class="num">9</span>Avant de jouer, et après</h3>
+      <ul>
+        <li><b>Réchauffez la tête</b> de la flûte dans vos mains ou sous le bras une minute. Une flûte froide se remplit d'eau (condensation) et le son devient voilé.</li>
+        <li>Si le son se voile en jouant : bouchez la fenêtre (l'ouverture sous le bec) avec un doigt et soufflez fort un coup pour chasser l'eau.</li>
+        <li>Après avoir joué, démontez la flûte, secouez l'eau et laissez sécher à l'air. Ne la lavez pas à l'eau chaude.</li>
+        <li>Si les jonctions deviennent dures, mettez un tout petit peu de graisse pour liège ou de vaseline.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 style="margin-top:24px">Quand ça ne sonne pas bien</h3>
+  <table class="trouble">
+    <tr><th>Ce que vous entendez</th><th>La cause la plus probable</th><th>Ce qu'il faut faire</th></tr>
+    <tr><td>La note couine ou siffle</td><td>Souffle trop fort, ou un trou mal bouché</td><td>Soufflez plus doucement, puis vérifiez les doigts un par un, en partant du haut.</td></tr>
+    <tr><td>Les notes graves ne sortent pas</td><td>Une petite fuite sur un trou du bas (5, 6 ou 7)</td><td>Pulpe des doigts bien à plat, souffle très doux, coup de langue « du ».</td></tr>
+    <tr><td>L'aigu ne sort pas, c'est la note grave qui sonne</td><td>Le pouce est trop fermé, ou l'air est trop lent</td><td>Ouvrez un peu plus la fente du pouce et soufflez plus vite, pas plus fort.</td></tr>
+    <tr><td>L'aigu est criard et instable</td><td>La fente du pouce est trop grande</td><td>Fermez un peu le pouce et détendez les lèvres.</td></tr>
+    <tr><td>Le son est voilé, avec un bruit de souffle</td><td>De l'eau dans le canal du bec</td><td>Bouchez la fenêtre et soufflez fort. Réchauffez la flûte avant de jouer.</td></tr>
+    <tr><td>La note démarre mal ou en retard</td><td>Pas de coup de langue</td><td>Commencez chaque note par « tu » ou « du ».</td></tr>
+  </table>
+
+  <h3 style="margin-top:24px">Une séance type de 15 minutes par jour</h3>
+  <div class="routine">
+    <div><b>3 min</b>Notes longues : tenez chaque note de la gamme 4 temps, avec le son le plus beau et le plus stable possible.</div>
+    <div><b>3 min</b>Gamme de Do majeur, en montant puis en descendant, lentement, avec « tu » sur chaque note.</div>
+    <div><b>2 min</b>Un passage difficile, répété très lentement 5 fois sans faute, puis un peu plus vite.</div>
+    <div><b>7 min</b>Les morceaux ci-dessous, en commençant par le niveau le plus facile.</div>
+  </div>
+  <p class="sub" style="margin-top:10px">Mieux vaut 15 minutes chaque jour qu'une heure le dimanche. Jouez lentement : la vitesse vient toute seule quand les doigts connaissent le chemin.</p>
+
+  <h2 class="big" id="partitions">Partitions pour flûte soprano</h2>
+  <p class="sub">Des mélodies du domaine public, transcrites pour votre flûte. Le nom de chaque note est écrit dessous. <span style="color:var(--accent)">En orange</span> : les notes de l'octave aiguë. Le bouton « Écouter » joue la mélodie et allume chaque note au moment où elle sonne. Les doigtés de chaque morceau sont rangés juste dessous, et ils suivent le système choisi en haut de la page.</p>
+  <div id="pieces"></div>
+
+  <h2 class="big" id="chansons">Mes chansons (les mêmes qu'au saxophone)</h2>
+  <p class="sub">Adaptées pour la flûte soprano : la mélodie, dans la tonalité qui a le moins de dièses et de bémols, entre Do grave et Ré suraigu, avec le nom des notes dessous. « Jouer avec l'assistant » : la partition défile, la note à jouer clignote avec son doigté, tu peux cliquer sur une note pour partir de là, et le mode micro attend que tu joues juste.</p>
+  <div id="chansonsListe"></div>
+  <script>
+  const CHANSONS = [
+    ["mary_had_a_little_lamb_flute", "Mary had a little lamb", "Comptine · Sol majeur (aucune altération jouée) · Sol à Ré · niveau débutant"],
+    ["au_clair_de_la_lune_flute", "Au clair de la lune", "Chanson française · aucune altération jouée · Do à La · niveau débutant"],
+    ["ode_a_la_joie_flute", "Ode à la joie", "Beethoven · Do majeur, aucune altération · Sol à Sol · niveau facile"],
+    ["can_t_help_falling_in_love_flute", "Can't Help Falling in Love", "Elvis Presley · Do majeur, aucune altération · 5 demi-tons sous le disque"],
+    ["salieri_son_queste_le_speranze_flute", "Son queste le speranze", "Salieri · Do majeur, aucune altération · 3 demi-tons sous l'original"],
+    ["maracaibo_flute", "Maracaibo", "Raffaella Carrà · La mineur, aucune altération à l'armure · 5 demi-tons sous le disque"],
+    ["sapore_di_sale_flute", "Sapore di sale", "Gino Paoli · Do majeur, aucune altération · même tonalité que le disque"],
+    ["mozart_k33b_flute", "Klavierstück K.33b", "Mozart · Do majeur, aucune altération · Do à La · doubles croches, niveau moyen"],
+    ["azzurro_flute", "Azzurro", "Paolo Conte / Celentano · 2 bémols à la clé · 3 demi-tons sous le disque (morceau long, niveau avancé)"],
+  ];
+  document.getElementById("chansonsListe").innerHTML = CHANSONS.map(([id, t, m]) =>
+    `<div class="piece"><b style="font-size:18px">${t}</b><div class="sub" style="margin:4px 0 10px">${m}</div>
+      <div class="player"><button onclick="location.href='../saxophone/assistant.html?inst=flute&p=${id}'">▶ Jouer avec l'assistant</button>
+      <button class="stop" onclick="location.href='partitions/${id}.pdf'">PDF</button></div></div>`).join("");
+  </script>
+
+  <h2 class="big" id="bibliotheques">Trouver d'autres partitions libres</h2>
+  <div class="links">
+    <div class="box">
+      <h3><a href="https://www.mutopiaproject.org/cgibin/make-table.cgi?Instrument=Recorder" target="_blank" rel="noopener">Mutopia Project</a></h3>
+      <p>Des partitions gratuites, du domaine public ou sous licence Creative Commons, avec un filtre par instrument (Recorder = flûte à bec). Les PDF sont très propres et bien gravés.</p>
+    </div>
+    <div class="box">
+      <h3><a href="https://imslp.org/wiki/Category:For_recorder" target="_blank" rel="noopener">IMSLP, catégorie flûte à bec</a></h3>
+      <p>La plus grande bibliothèque de partitions du domaine public, avec plus de 170 œuvres pour flûte à bec : Renaissance, baroque, méthodes anciennes.</p>
+    </div>
+    <div class="box">
+      <h3>Comment choisir</h3>
+      <p>Cherchez « soprano recorder » ou « descant recorder » (le nom anglais de la soprano). Sur une partition marquée « alto » ou « treble recorder », les doigtés sont différents. Pour commencer, prenez des pièces écrites entre le Ré grave et le Ré aigu, sans trop de dièses ni de bémols à la clé.</p>
+    </div>
+  </div>
+
+  <footer>
+    La flûte soprano sonne une octave plus haut que ce qui est écrit sur la portée. Cela ne change rien aux doigtés.
+    Les schémas en gris sont des doigtés de secours que la notice propose pour certaines notes.
+  </footer>
+</div>
+
+<script>
+// Fingering strings: P,1,2,3,4,5,6,7
+// x = closed, o = open, h = half (pinched thumb, or big hole only on 6/7), p = partly open (hole 2)
+const NOTES = [
+  { fr: "Do", en: "C", oct: 1, st: -2, v: [{ s: "both", f: "xxxxxxxx" }] },
+  { fr: "Do♯", fr2: "Ré♭", en: "C♯ / D♭", oct: 1, st: -2, acc: true, v: [{ s: "both", f: "xxxxxxxh" }] },
+  { fr: "Ré", en: "D", oct: 1, st: -1, v: [{ s: "both", f: "xxxxxxxo" }] },
+  { fr: "Ré♯", fr2: "Mi♭", en: "D♯ / E♭", oct: 1, st: -1, acc: true, v: [{ s: "both", f: "xxxxxxho" }] },
+  { fr: "Mi", en: "E", oct: 1, st: 0, v: [{ s: "both", f: "xxxxxxoo" }] },
+  { fr: "Fa", en: "F", oct: 1, st: 1, v: [{ s: "G", f: "xxxxxooo" }, { s: "B", f: "xxxxxoxx" }] },
+  { fr: "Fa♯", fr2: "Sol♭", en: "F♯ / G♭", oct: 1, st: 1, acc: true, v: [{ s: "G", f: "xxxxoxxx" }, { s: "B", f: "xxxxoxxo" }] },
+  { fr: "Sol", en: "G", oct: 1, st: 2, v: [{ s: "both", f: "xxxxoooo" }] },
+  { fr: "Sol♯", fr2: "La♭", en: "G♯ / A♭", oct: 1, st: 2, acc: true, v: [{ s: "both", f: "xxxoxxho" }] },
+  { fr: "La", en: "A", oct: 1, st: 3, v: [{ s: "both", f: "xxxooooo" }] },
+  { fr: "La♯", fr2: "Si♭", en: "A♯ / B♭", oct: 1, st: 3, acc: true, v: [{ s: "both", f: "xxoxxooo" }, { s: "both", f: "xoxxxooo", alt: true }] },
+  { fr: "Si", en: "B", oct: 1, st: 4, v: [{ s: "both", f: "xxoooooo" }, { s: "both", f: "xoxxoooo", alt: true }] },
+
+  { fr: "Do", en: "C", oct: 2, st: 5, v: [{ s: "both", f: "xoxooooo" }] },
+  { fr: "Do♯", fr2: "Ré♭", en: "C♯ / D♭", oct: 2, st: 5, acc: true, v: [{ s: "both", f: "oxxooooo" }, { s: "both", f: "xooooooo", alt: true }] },
+  { fr: "Ré", en: "D", oct: 2, st: 6, v: [{ s: "both", f: "ooxooooo" }] },
+  { fr: "Ré♯", fr2: "Mi♭", en: "D♯ / E♭", oct: 2, st: 6, acc: true, v: [{ s: "both", f: "ooxxxxxo" }] },
+  { fr: "Mi", en: "E", oct: 2, st: 7, v: [{ s: "both", f: "hxxxxxoo" }] },
+  { fr: "Fa", en: "F", oct: 2, st: 8, v: [{ s: "G", f: "hxxxxooo" }, { s: "B", f: "hxxxxoxo" }] },
+  { fr: "Fa♯", fr2: "Sol♭", en: "F♯ / G♭", oct: 2, st: 8, acc: true, v: [{ s: "G", f: "hxxxoxox" }, { s: "G", f: "hxxxoxho", alt: true }, { s: "B", f: "hxxxoxoo" }] },
+  { fr: "Sol", en: "G", oct: 2, st: 9, v: [{ s: "both", f: "hxxxoooo" }] },
+  { fr: "Sol♯", fr2: "La♭", en: "G♯ / A♭", oct: 2, st: 9, acc: true, v: [{ s: "G", f: "hxxxoxxx" }, { s: "B", f: "hxxoxooo" }] },
+  { fr: "La", en: "A", oct: 2, st: 10, v: [{ s: "both", f: "hxxooooo" }] },
+  { fr: "La♯", fr2: "Si♭", en: "A♯ / B♭", oct: 2, st: 10, acc: true, v: [{ s: "both", f: "hxxoxxxo" }] },
+  { fr: "Si", en: "B", oct: 2, st: 11, v: [{ s: "both", f: "hxxoxxoo" }] },
+
+  { fr: "Do", en: "C", oct: 3, st: 12, v: [{ s: "both", f: "hxooxxoo" }] },
+  { fr: "Do♯", fr2: "Ré♭", en: "C♯ / D♭", oct: 3, st: 12, acc: true, v: [{ s: "both", f: "hxpxxoxx" }] },
+  { fr: "Ré", en: "D", oct: 3, st: 13, v: [{ s: "both", f: "hxoxxoxh" }] },
+];
+
+const OCT_LABEL = { 1: "grave", 2: "aigu", 3: "suraigu" };
+const SYS_LABEL = { G: "Allemand", B: "Baroque" };
+
+function circle(cx, cy, r, state, color) {
+  const ring = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.4"/>`;
+  if (state === "x") return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${color}" stroke="${color}" stroke-width="1.4"/>`;
+  if (state === "h") return ring + `<path d="M${cx - r},${cy} A${r},${r} 0 0 0 ${cx + r},${cy} Z" fill="${color}"/>`;
+  if (state === "p") return ring + `<path d="M${cx},${cy - r} A${r},${r} 0 0 1 ${cx},${cy + r} Z" fill="${color}"/>`;
+  return ring;
+}
+
+function doubleHole(cy, state, color) {
+  const big = state === "x" || state === "h" ? "x" : "o";
+  const small = state === "x" ? "x" : "o";
+  return `<ellipse cx="38" cy="${cy}" rx="15" ry="11" fill="none" stroke="var(--ink)" stroke-width="1"/>`
+    + circle(34, cy - 1, 6.5, big, color) + circle(45, cy + 3, 3.6, small, color);
+}
+
+function recorder(f, opts = {}) {
+  const color = opts.alt ? "var(--alt)" : "var(--closed)";
+  const ys = [0, 46, 66, 86, 114, 134, 158, 186];
+  let s = `<svg width="${opts.labels ? 92 : 64}" height="204" viewBox="${opts.labels ? -28 : 0} 0 ${opts.labels ? 92 : 64} 204" role="img" aria-label="doigté">`;
+  s += `<rect x="25" y="32" width="26" height="168" rx="9" fill="var(--body)"/>`;
+  s += `<line x1="22" y1="100" x2="54" y2="100" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="3 2"/>`;
+  s += circle(38, 14, 7, f[0], color);
+  s += `<text x="${opts.labels ? 10 : 18}" y="18" font-size="10" fill="var(--muted)" text-anchor="end">P</text>`;
+  for (let i = 1; i <= 5; i++) s += circle(38, ys[i], 6.5, f[i], color);
+  s += doubleHole(ys[6], f[6], color);
+  s += doubleHole(ys[7], f[7], color);
+  if (opts.labels) {
+    const names = ["", "1", "2", "3", "4", "5", "6", "7"];
+    for (let i = 1; i <= 7; i++) s += `<text x="10" y="${ys[i] + 4}" font-size="11" fill="var(--muted)" text-anchor="end">${names[i]}</text>`;
+    s += `<text x="-26" y="70" font-size="9" fill="var(--muted)">main</text><text x="-26" y="80" font-size="9" fill="var(--muted)">gauche</text>`;
+    s += `<text x="-26" y="146" font-size="9" fill="var(--muted)">main</text><text x="-26" y="156" font-size="9" fill="var(--muted)">droite</text>`;
+  }
+  return s + `</svg>`;
+}
+
+function staff(step, acc) {
+  const top = 24, gap = 7, W = 104, nx = 60;
+  const yOf = st => top + 4 * gap - st * (gap / 2);
+  let s = `<svg class="staff" width="${W}" height="70" viewBox="0 0 ${W} 70" aria-hidden="true">`;
+  for (let i = 0; i < 5; i++) s += `<line x1="6" x2="${W - 6}" y1="${top + i * gap}" y2="${top + i * gap}" stroke="var(--muted)" stroke-width="0.8"/>`;
+  const ledgers = [];
+  for (let l = -2; l >= step; l -= 2) ledgers.push(l);
+  for (let l = 10; l <= step; l += 2) ledgers.push(l);
+  ledgers.forEach(l => s += `<line x1="${nx - 9}" x2="${nx + 9}" y1="${yOf(l)}" y2="${yOf(l)}" stroke="var(--ink)" stroke-width="1"/>`);
+  s += `<ellipse cx="${nx}" cy="${yOf(step)}" rx="5" ry="3.6" fill="none" stroke="var(--ink)" stroke-width="1.6" transform="rotate(-20 ${nx} ${yOf(step)})"/>`;
+  if (acc) s += `<text x="${nx - 17}" y="${yOf(step) + 4.5}" font-size="13" fill="var(--ink)">♯</text>`;
+  return s + `</svg>`;
+}
+
+let sys = "both";
+try { sys = localStorage.getItem("flute-sys") || "both"; } catch (e) {}
+
+function visible(v) {
+  return sys === "both" || v.s === "both" || v.s === sys;
+}
+
+function card(n, compact) {
+  const vs = n.v.filter(visible);
+  const differs = n.v.some(v => v.s !== "both");
+  const name = n.fr2 ? `${n.fr} <small>/ ${n.fr2}</small>` : n.fr;
+  let figs = vs.map(v => {
+    let tag = "";
+    if (v.alt) tag = `<span class="tag alt">alternatif</span>`;
+    else if (v.s !== "both" && sys === "both") tag = `<span class="tag">${SYS_LABEL[v.s]}</span>`;
+    return `<div class="fig">${recorder(v.f, { alt: v.alt })}${tag}</div>`;
+  }).join("");
+  return `<div class="card${differs && sys === "both" ? " diff" : ""}${vs.length > 2 ? " wide" : ""}">
+    <div class="name">${name}</div>
+    <div class="en">${OCT_LABEL[n.oct]} · ${n.en}</div>
+    ${compact ? "" : staff(n.st, n.acc)}
+    <div class="figs">${figs}</div>
+  </div>`;
+}
+
+// Melodies, written pitch for soprano recorder (Do grave = C4).
+// Token: letter, optional # or b, octave, duration w h q e s, optional dot. "|" = bar line.
+const PIECES = [
+  { id: "buns", title: "Hot Cross Buns", sub: "Comptine anglaise traditionnelle", lvl: 1, key: "Sol majeur", time: "4/4", bpm: 90,
+    advice: "Trois notes à la main gauche seulement : Si, La, Sol. Idéal pour travailler le coup de langue « tu ».",
+    music: "B4q A4q G4h | B4q A4q G4h | G4e G4e G4e G4e A4e A4e A4e A4e | B4q A4q G4h" },
+  { id: "mary", title: "Mary Had a Little Lamb", sub: "Comptine américaine traditionnelle (1830)", lvl: 1, key: "Sol majeur", time: "4/4", bpm: 100,
+    advice: "Ajoute le Ré aigu : pouce levé, seul le doigt 2 bouche son trou. Gardez le même souffle doux.",
+    music: "B4q A4q G4q A4q | B4q B4q B4h | A4q A4q A4h | B4q D5q D5h | B4q A4q G4q A4q | B4q B4q B4q B4q | A4q A4q B4q A4q | G4w" },
+  { id: "twinkle", title: "Ah ! vous dirai-je, maman", sub: "Chanson française du XVIIIe siècle", lvl: 2, key: "Do majeur", time: "4/4", bpm: 100,
+    advice: "Toute la gamme de Do grave à La. Le saut Do → Sol du début demande de poser les trois doigts de la main droite ensemble.",
+    music: "C4q C4q G4q G4q | A4q A4q G4h | F4q F4q E4q E4q | D4q D4q C4h | G4q G4q F4q F4q | E4q E4q D4h | G4q G4q F4q F4q | E4q E4q D4h | C4q C4q G4q G4q | A4q A4q G4h | F4q F4q E4q E4q | D4q D4q C4h" },
+  { id: "jingle", title: "Vive le vent (Jingle Bells), refrain", sub: "J. Pierpont, 1857", lvl: 2, key: "Do majeur", time: "4/4", bpm: 110,
+    advice: "Beaucoup de Mi répétés : un coup de langue léger « tu tu tu » sans couper l'air entre les notes.",
+    music: "E4q E4q E4h | E4q E4q E4h | E4q G4q C4q. D4e | E4w | F4q F4q F4q. F4e | F4q E4q E4q E4e E4e | E4q D4q D4q E4q | D4h G4h | E4q E4q E4h | E4q E4q E4h | E4q G4q C4q. D4e | E4w | F4q F4q F4q F4q | F4q E4q E4q E4e E4e | G4q G4q F4q D4q | C4w" },
+  { id: "clair", title: "Au clair de la lune", sub: "Chanson française traditionnelle", lvl: 2, key: "Sol majeur", time: "4/4", bpm: 90,
+    advice: "Première altération : un Fa♯ dans la 3e ligne. Vérifiez son doigté plus bas, il change selon votre système.",
+    music: "G4q G4q G4q A4q | B4h A4h | G4q B4q A4q A4q | G4w | G4q G4q G4q A4q | B4h A4h | G4q B4q A4q A4q | G4w | A4q A4q A4q A4q | E4h E4h | A4q G4q F#4q E4q | D4w | G4q G4q G4q A4q | B4h A4h | G4q B4q A4q A4q | G4w" },
+  { id: "ode", title: "Ode à la joie", sub: "L. van Beethoven, Symphonie n° 9 (1824)", lvl: 3, key: "Sol majeur", time: "4/4", bpm: 100,
+    advice: "Les croches Si-Do de la 3e ligne se jouent liées, sans nouveau coup de langue. Le Ré grave final demande un souffle très doux.",
+    music: "B4q B4q C5q D5q | D5q C5q B4q A4q | G4q G4q A4q B4q | B4q. A4e A4h | B4q B4q C5q D5q | D5q C5q B4q A4q | G4q G4q A4q B4q | A4q. G4e G4h | A4q A4q B4q G4q | A4q B4e C5e B4q G4q | A4q B4e C5e B4q A4q | G4q A4q D4h | B4q B4q C5q D5q | D5q C5q B4q A4q | G4q G4q A4q B4q | A4q. G4e G4h" },
+  { id: "jacques", title: "Frère Jacques", sub: "Chanson française traditionnelle", lvl: 3, key: "Sol majeur", time: "4/4", bpm: 100,
+    advice: "Le Mi aigu de la 3e ligne se joue avec le pouce pincé. Entraînez d'abord le passage Ré aigu → Mi aigu lentement.",
+    music: "G4q A4q B4q G4q | G4q A4q B4q G4q | B4q C5q D5h | B4q C5q D5h | D5e E5e D5e C5e B4q G4q | D5e E5e D5e C5e B4q G4q | G4q D4q G4h | G4q D4q G4h" },
+  { id: "birthday", title: "Joyeux anniversaire", sub: "Mildred et Patty Hill, domaine public depuis 2016", lvl: 3, key: "Sol majeur", time: "3/4", bpm: 100,
+    advice: "Mesure à 3 temps. La petite note pointée « Ré-Ré » du début se joue « tuu-tu », la deuxième très courte.",
+    music: "D4e. D4s | E4q D4q G4q | F#4h D4e. D4s | E4q D4q A4q | G4h D4e. D4s | D5q B4q G4q | F#4q E4q C5e. C5s | B4q G4q A4q | G4h." },
+  { id: "green", title: "Greensleeves", sub: "Mélodie anglaise du XVIe siècle", lvl: 4, key: "La mineur", time: "3/4", bpm: 110,
+    advice: "Le défi : Fa et Sol aigus (pouce pincé), Fa♯ et Sol♯. Travaillez le refrain (Sol aigu) à part, très lentement.",
+    music: "A4q | C5h D5q | E5q. F5e E5q | D5h B4q | G4q. A4e B4q | C5h A4q | A4q. G#4e A4q | B4h G#4q | E4h A4q | C5h D5q | E5q. F5e E5q | D5h B4q | G4q. A4e B4q | C5q. B4e A4q | G#4q. F#4e G#4q | A4h. | G5h. | G5q. F#5e E5q | D5h B4q | G4q. A4e B4q | C5h A4q | A4q. G#4e A4q | B4h G#4q | E4h. | G5h. | G5q. F#5e E5q | D5h B4q | G4q. A4e B4q | C5q. B4e A4q | G#4q. F#4e G#4q | A4h." },
+];
+
+const LVL = { 1: "Niveau 1 · débutant", 2: "Niveau 2 · facile", 3: "Niveau 3 · moyen", 4: "Niveau 4 · avancé" };
+const BEATS = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25 };
+const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const IDX = { C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6 };
+
+function parseMusic(str) {
+  return str.split("|").map(m => m.trim().split(/\s+/).filter(Boolean).map(t => {
+    const r = /^([A-G])(#|b)?(\d)([whqes])(\.)?$/.exec(t);
+    if (!r) throw new Error("token " + t);
+    const [, L, acc = "", o, d, dot] = r;
+    const oct = +o;
+    const midi = (oct + 1) * 12 + SEMI[L] + (acc === "#" ? 1 : acc === "b" ? -1 : 0);
+    return { L, acc, oct, dur: d, dot: !!dot, beats: BEATS[d] * (dot ? 1.5 : 1), midi, step: (oct - 4) * 7 + IDX[L] - 2 };
+  }));
+}
+
+function noteLabel(n) {
+  const e = NOTES[n.midi - 60];
+  return n.acc === "b" ? e.fr2 : e.fr;
+}
+
+function scoreSVG(piece) {
+  const measures = parseMusic(piece.music);
+  const W = 960, sysH = 118, gap = 9, left = 14, right = W - 6;
+  const slot = n => 20 + 24 * Math.sqrt(n.beats) + (n.acc ? 10 : 0);
+  const mWidth = m => m.reduce((a, n) => a + slot(n), 0) + 12;
+  const lines = [];
+  let cur = [], curW = 0;
+  measures.forEach((m, i) => {
+    const avail = right - left - (lines.length === 0 ? 74 : 46);
+    if (cur.length && curW + mWidth(m) > avail) { lines.push(cur); cur = []; curW = 0; }
+    cur.push(i); curW += mWidth(m);
+  });
+  if (cur.length) lines.push(cur);
+  let s = "", idx = 0;
+  lines.forEach((ln, li) => {
+    const top = 34 + li * sysH;
+    const yOf = st => top + 4 * gap - st * (gap / 2);
+    const staffAt = s.length;
+    s += `<line x1="${left}" x2="${left}" y1="${top}" y2="${top + 4 * gap}" stroke="var(--ink)" stroke-width="1"/>`;
+    s += `<text x="${left + 2}" y="${top + 4 * gap + 9}" font-size="58" fill="var(--ink)" font-family="'Segoe UI Symbol','Noto Music',serif">𝄞</text>`;
+    let x = left + 46;
+    if (li === 0) {
+      const [a, b] = piece.time.split("/");
+      s += `<text x="${x + 8}" y="${top + 2 * gap - 1}" font-size="21" font-weight="800" text-anchor="middle" fill="var(--ink)" font-family="Georgia,serif">${a}</text>`;
+      s += `<text x="${x + 8}" y="${top + 4 * gap - 1}" font-size="21" font-weight="800" text-anchor="middle" fill="var(--ink)" font-family="Georgia,serif">${b}</text>`;
+      x += 28;
+    }
+    const natural = ln.reduce((a, i) => a + mWidth(measures[i]), 0);
+    const avail = right - x;
+    const isLast = li === lines.length - 1;
+    const f = isLast && natural < avail * 0.75 ? 1 : avail / natural;
+    ln.forEach(mi => {
+      const m = measures[mi];
+      x += 6 * f;
+      m.forEach(n => {
+        const w = slot(n) * f;
+        const nx = x + (n.acc ? 14 : 8) + 4;
+        const y = yOf(n.step);
+        const filled = n.dur !== "w" && n.dur !== "h";
+        const high = n.midi >= 72;
+        let g = `<g id="n-${piece.id}-${idx}">`;
+        for (let l = -2; l >= n.step; l -= 2) g += `<line x1="${nx - 10}" x2="${nx + 10}" y1="${yOf(l)}" y2="${yOf(l)}" stroke="var(--ink)" stroke-width="1.2"/>`;
+        for (let l = 10; l <= n.step; l += 2) g += `<line x1="${nx - 10}" x2="${nx + 10}" y1="${yOf(l)}" y2="${yOf(l)}" stroke="var(--ink)" stroke-width="1.2"/>`;
+        if (n.acc) g += `<text x="${nx - 20}" y="${y + 6}" font-size="17" fill="var(--ink)">${n.acc === "#" ? "♯" : "♭"}</text>`;
+        g += `<ellipse cx="${nx}" cy="${y}" rx="6.2" ry="4.4" transform="rotate(-20 ${nx} ${y})" fill="${filled ? "var(--ink)" : "var(--paper)"}" stroke="var(--ink)" stroke-width="1.8"/>`;
+        if (n.dur !== "w") {
+          const up = n.step < 4;
+          const sx = up ? nx + 5.6 : nx - 5.6;
+          const sy = up ? y - 31 : y + 31;
+          g += `<line class="stem" x1="${sx}" x2="${sx}" y1="${y}" y2="${sy}" stroke="var(--ink)" stroke-width="1.4"/>`;
+          const flags = n.dur === "e" ? 1 : n.dur === "s" ? 2 : 0;
+          for (let k = 0; k < flags; k++) {
+            const fy = up ? sy + k * 7 : sy - k * 7;
+            g += up
+              ? `<path d="M${sx},${fy} q 10,7 6,18" fill="none" stroke="var(--ink)" stroke-width="1.8"/>`
+              : `<path d="M${sx},${fy} q 10,-7 6,-18" fill="none" stroke="var(--ink)" stroke-width="1.8"/>`;
+          }
+        }
+        if (n.dot) {
+          const dy = n.step % 2 === 0 ? y - gap / 2 : y;
+          g += `<circle cx="${nx + 11}" cy="${dy}" r="2" fill="var(--ink)"/>`;
+        }
+        g += `<text x="${nx}" y="${top + 4 * gap + 40}" font-size="12.5" text-anchor="middle" fill="${high ? "var(--accent)" : "var(--muted)"}">${noteLabel(n)}</text>`;
+        s += g + `</g>`;
+        x += w;
+        idx++;
+      });
+      x += 6 * f;
+      const final = mi === measures.length - 1;
+      s += `<line x1="${x}" x2="${x}" y1="${top}" y2="${top + 4 * gap}" stroke="var(--ink)" stroke-width="${final ? 1 : 1.1}"/>`;
+      if (final) s += `<rect x="${x + 3}" y="${top}" width="4" height="${4 * gap}" fill="var(--ink)"/>`;
+    });
+    const endX = Math.min(right, x + (ln.includes(measures.length - 1) ? 7 : 0));
+    let staffLines = "";
+    for (let k = 0; k < 5; k++) staffLines += `<line x1="${left}" x2="${endX}" y1="${top + k * gap}" y2="${top + k * gap}" stroke="var(--muted)" stroke-width="1"/>`;
+    s = s.slice(0, staffAt) + staffLines + s.slice(staffAt);
+  });
+  const H = 34 + lines.length * sysH - 10;
+  return `<svg class="score" viewBox="0 0 ${W} ${H}" role="img" aria-label="Partition ${piece.title}">${s}</svg>`;
+}
+
+let audio = null;
+function stopPlayback() {
+  if (!audio) return;
+  audio.timers.forEach(clearTimeout);
+  document.querySelectorAll(".score .on").forEach(e => e.classList.remove("on"));
+  try { audio.ctx.close(); } catch (e) {}
+  const btn = document.querySelector(`[data-play="${audio.id}"]`);
+  if (btn) btn.textContent = "▶ Écouter";
+  audio = null;
+}
+
+function play(piece) {
+  const wasSame = audio && audio.id === piece.id;
+  stopPlayback();
+  if (wasSame) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  const ctx = new Ctx();
+  const tempoInput = document.querySelector(`[data-tempo="${piece.id}"]`);
+  const bpm = tempoInput ? +tempoInput.value : piece.bpm;
+  const spb = 60 / bpm;
+  const notes = parseMusic(piece.music).flat();
+  const timers = [];
+  let t = ctx.currentTime + 0.15;
+  const t0 = t;
+  notes.forEach((n, i) => {
+    const d = n.beats * spb;
+    const freq = 440 * Math.pow(2, (n.midi + 12 - 69) / 12);
+    const osc = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const lp = ctx.createBiquadFilter();
+    osc.type = "sine"; osc.frequency.value = freq;
+    osc2.type = "triangle"; osc2.frequency.value = freq;
+    const g2 = ctx.createGain(); g2.gain.value = 0.25;
+    lp.type = "lowpass"; lp.frequency.value = 3000;
+    osc.connect(gain); osc2.connect(g2); g2.connect(gain); gain.connect(lp); lp.connect(ctx.destination);
+    const end = t + d * 0.9;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(0.22, t + 0.03);
+    gain.gain.setValueAtTime(0.2, end - 0.04);
+    gain.gain.linearRampToValueAtTime(0, end);
+    osc.start(t); osc2.start(t); osc.stop(end + 0.02); osc2.stop(end + 0.02);
+    const startMs = (t - t0 + 0.15) * 1000;
+    timers.push(setTimeout(() => {
+      document.querySelectorAll(".score .on").forEach(e => e.classList.remove("on"));
+      const el = document.getElementById(`n-${piece.id}-${i}`);
+      if (el) el.classList.add("on");
+    }, startMs));
+    t += d;
+  });
+  timers.push(setTimeout(stopPlayback, (t - t0 + 0.4) * 1000));
+  audio = { ctx, timers, id: piece.id };
+  const btn = document.querySelector(`[data-play="${piece.id}"]`);
+  if (btn) btn.textContent = "■ Arrêter";
+}
+
+function renderPieces() {
+  const el = document.getElementById("pieces");
+  el.innerHTML = PIECES.map(p => {
+    const used = [...new Set(parseMusic(p.music).flat().map(n => n.midi))].sort((a, b) => a - b);
+    const cards = used.map(m => {
+      const e = NOTES[m - 60];
+      return card({ ...e, v: e.v.filter(v => !v.alt) }, true);
+    }).join("");
+    return `<article class="piece">
+      <div class="piece-head">
+        <div><h3>${p.title}</h3><div class="meta">${p.sub} · ${p.key} · ${p.time}</div></div>
+        <span class="lvl lvl${p.lvl}">${LVL[p.lvl]}</span>
+      </div>
+      <p class="advice">${p.advice}</p>
+      ${scoreSVG(p)}
+      <div class="player">
+        <button data-play="${p.id}">▶ Écouter</button>
+        <label>Tempo <input type="range" min="50" max="160" value="${p.bpm}" data-tempo="${p.id}"> <span data-bpm="${p.id}">${p.bpm}</span> à la minute</label>
+      </div>
+      <details class="fing" open><summary>Doigtés utilisés dans ce morceau (${used.length} notes)</summary><div class="used">${cards}</div></details>
+    </article>`;
+  }).join("");
+  el.querySelectorAll("[data-play]").forEach(b => b.addEventListener("click", () => play(PIECES.find(p => p.id === b.dataset.play))));
+  el.querySelectorAll("[data-tempo]").forEach(r => r.addEventListener("input", () => {
+    el.querySelector(`[data-bpm="${r.dataset.tempo}"]`).textContent = r.value;
+  }));
+}
+
+function render() {
+  stopPlayback();
+  renderPieces();
+  [1, 2, 3].forEach(o => {
+    document.getElementById("oct" + o).innerHTML = NOTES.filter(n => n.oct === o).map(n => card(n)).join("");
+  });
+  const scaleNotes = ["Do", "Ré", "Mi", "Fa", "Sol", "La", "Si"].map(fr => NOTES.find(n => n.fr === fr && n.oct === 1));
+  scaleNotes.push(NOTES.find(n => n.fr === "Do" && n.oct === 2));
+  document.getElementById("scale").innerHTML = scaleNotes.map(n => {
+    const c = { ...n, v: n.v.filter(v => !v.alt) };
+    return card(c, true);
+  }).join("");
+  document.querySelectorAll(".controls button").forEach(b => b.setAttribute("aria-pressed", b.dataset.sys === sys));
+}
+
+document.getElementById("anatomy").innerHTML = recorder("oooooooo", { labels: true });
+document.getElementById("legend").innerHTML = [
+  ["xxxxxxxx", "x", "Bouché"], ["oooooooo", "o", "Ouvert"], ["", "h", "Pouce pincé"], ["", "p", "Un peu ouvert"]
+].map(([, st, label]) => `<div><svg width="20" height="20" viewBox="0 0 20 20">${circle(10, 10, 7, st, "var(--closed)")}</svg>${label}</div>`).join("")
+  + `<div><svg width="34" height="26" viewBox="22 0 34 26"><g transform="translate(0,-173)">${doubleHole(186, "h", "var(--closed)")}</g></svg>Grand bouché, petit ouvert</div>`
+  + `<div><svg width="20" height="20" viewBox="0 0 20 20">${circle(10, 10, 7, "x", "var(--alt)")}</svg>Doigté alternatif</div>`;
+
+document.querySelectorAll(".controls button").forEach(b => b.addEventListener("click", () => {
+  sys = b.dataset.sys;
+  try { localStorage.setItem("flute-sys", sys); } catch (e) {}
+  render();
+}));
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+/* Barre de navigation commune à toutes les pages du site.
+   Elle a ses propres couleurs (--sb-*) pour ne pas dépendre du style de chaque page. */
+:root {
+  --sb-bg: #1f2328; --sb-ink: #f3f1ec; --sb-muted: #a9adb3; --sb-accent: #f0a46b; --sb-line: #3a3e44;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --sb-bg: #0e1012; --sb-line: #2a2e33; }
+}
+:root[data-theme="dark"] { --sb-bg: #0e1012; --sb-line: #2a2e33; }
+
+.site-bar {
+  background: var(--sb-bg); color: var(--sb-ink); border-bottom: 1px solid var(--sb-line);
+  font: 14px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif;
+  position: sticky; top: 0; z-index: 50;
+}
+.site-bar .in {
+  max-width: 1120px; margin: 0 auto; padding: 10px 16px;
+  display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap;
+}
+.site-bar a { color: var(--sb-ink); text-decoration: none; }
+.site-bar .home { font-weight: 700; font-size: 15px; letter-spacing: .01em; margin-right: 6px; }
+.site-bar .home span { color: var(--sb-accent); }
+.site-bar nav { display: flex; gap: 4px; flex-wrap: wrap; margin: 0; }
+.site-bar nav a { padding: 4px 10px; border-radius: 6px; color: var(--sb-muted); background: none; border: 0; font-size: 14px; }
+.site-bar nav a:hover { color: var(--sb-ink); background: rgba(255,255,255,.08); }
+.site-bar nav a[aria-current="true"] { color: var(--sb-ink); background: rgba(255,255,255,.12); }
+.site-bar .crumbs { color: var(--sb-muted); font-size: 13px; margin-left: auto; }
+.site-bar .crumbs a { color: var(--sb-muted); }
+.site-bar .crumbs a:hover { color: var(--sb-ink); }
+@media (max-width: 640px) { .site-bar .crumbs { margin-left: 0; width: 100%; } }
+@media print { .site-bar { display: none; } }

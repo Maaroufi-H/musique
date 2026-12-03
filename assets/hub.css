@@ -1,0 +1,36 @@
+/* Style des pages de rubrique (accueil, Musique, Recherche). */
+:root {
+  --bg: #f7f5f0; --paper: #ffffff; --ink: #1f2328; --muted: #6b6f76; --line: #d9d5cc;
+  --accent: #b3541e; --accent-soft: #f6e6db; --blue: #1f5fae; --blue-soft: #e7effa;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #16181b; --paper: #1f2226; --ink: #eceae6; --muted: #a2a6ad; --line: #3a3e44;
+    --accent: #e48a52; --accent-soft: #3a2a20; --blue: #7fb0f0; --blue-soft: #1d2a3b;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #16181b; --paper: #1f2226; --ink: #eceae6; --muted: #a2a6ad; --line: #3a3e44;
+  --accent: #e48a52; --accent-soft: #3a2a20; --blue: #7fb0f0; --blue-soft: #1d2a3b;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 "Segoe UI", system-ui, -apple-system, sans-serif; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 30px; margin: 0 0 6px; letter-spacing: -.01em; }
+.lead { color: var(--muted); margin: 0 0 28px; max-width: 70ch; }
+h2 { font-size: 20px; margin: 36px 0 12px; }
+.tiles { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.tile {
+  display: flex; flex-direction: column; gap: 8px; background: var(--paper); border: 1px solid var(--line);
+  border-radius: 14px; padding: 20px; color: var(--ink); text-decoration: none; transition: border-color .15s, transform .15s;
+}
+a.tile:hover { border-color: var(--accent); transform: translateY(-2px); }
+.tile .kicker { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); font-weight: 700; }
+.tile h3 { margin: 0; font-size: 20px; }
+.tile p { margin: 0; color: var(--muted); }
+.tile ul { margin: 0; padding-left: 18px; color: var(--muted); }
+.tile .go { margin-top: auto; padding-top: 8px; color: var(--accent); font-weight: 600; }
+.tile.soon { border-style: dashed; opacity: .75; }
+.tile.soon .kicker { color: var(--muted); }
+.pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); font-weight: 600; }
+footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
