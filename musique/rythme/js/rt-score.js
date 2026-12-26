@@ -1,0 +1,312 @@
+/* ==========================================================================
+   Rhythm Trainer — rt-score.js  (5/8 : jugement et résultats)
+   Fonctions PURES : aucune horloge, aucun écran. On leur donne des temps, elles
+   rendent des jugements. Tous les temps sont des positions « nominales » en
+   secondes (au tempo écrit) ; `facteur` (vitesse choisie / vitesse écrite) sert
+   à exprimer les écarts en VRAIES millisecondes.
+
+   Pour chaque frappe : heure prévue, heure réelle, écart en ms, précision en %,
+   en avance / en retard. Pour chaque note : jouée ou oubliée. En plus : frappes
+   en trop, hauteur (nom de la note), durée tenue. Hauteur, durée et rythme sont
+   jugés SÉPARÉMENT.
+   ========================================================================== */
+(function (root) {
+  "use strict";
+  var RT = root.RT = root.RT || {};
+
+  /** tolérances en millisecondes */
+  var NIVEAUX = {
+    facile: { cle: "facile", nom: "Facile", parfait: 60, bon: 120, fenetre: 200 },
+    normal: { cle: "normal", nom: "Normal", parfait: 40, bon: 85, fenetre: 150 },
+    strict: { cle: "strict", nom: "Strict", parfait: 25, bon: 55, fenetre: 110 }
+  };
+
+  /** seuils d'une note : réduits d'office quand la note voisine est très proche (jamais deux fenêtres qui se recouvrent) */
+  function seuils(niveau, ecartVoisinMs) {
+    var f = Math.min(niveau.fenetre, 0.5 * ecartVoisinMs);
+    var b = Math.min(niveau.bon, f);
+    var p = Math.min(niveau.parfait, b * niveau.parfait / niveau.bon);
+    return { parfait: p, bon: b, fenetre: f };
+  }
+  /** précision d'une frappe : 100 % pile dessus, 90 % au bord de « Parfait », 60 % au bord de « Bien », 0 % au bord de la fenêtre */
+  function precision(ecartMs, s) {
+    var e = Math.abs(ecartMs);
+    if (e <= s.parfait) return s.parfait > 0 ? 100 - 10 * e / s.parfait : 100;
+    if (e <= s.bon) return 90 - 30 * (e - s.parfait) / (s.bon - s.parfait);
+    if (e <= s.fenetre) return s.fenetre > s.bon ? 60 - 60 * (e - s.bon) / (s.fenetre - s.bon) : 60;
+    return 0;
+  }
+  function classe(ecartMs, s) { var e = Math.abs(ecartMs); return e <= s.parfait ? "parfait" : e <= s.bon ? "bon" : "rate"; }
+  function sens(ecartMs, s) { return Math.abs(ecartMs) <= s.parfait ? "juste" : ecartMs < 0 ? "avance" : "retard"; }
+
+  /**
+   * Hauteur : note attendue { nom 0..6, alter, pc 0..11 } ; frappe { nom 0..6 | null, pc 0..11 | null }.
+   * → "juste" | "alteration" (bon nom, ♯/♭ oublié ou en trop) | "fausse" | null (non jugée)
+   */
+  function jugeHauteur(note, frappe, exiger) {
+    if (!note || note.pc == null || !frappe || (frappe.pc == null && frappe.nom == null)) return null;
+    if (frappe.pc != null && frappe.pc === note.pc) return "juste";
+    if (frappe.nom != null && frappe.nom === note.nom) return exiger ? "alteration" : "juste";
+    return "fausse";
+  }
+
+  /** Durée tenue contre durée écrite (ms réelles). Les notes de moins de 250 ms ne sont pas jugées. */
+  function jugeDuree(tenueMs, attenduMs, avantSilence) {
+    if (!(attenduMs >= 250)) return null;
+    var tolCourt = Math.max(0.35 * attenduMs, 120), tolLong = Math.max(0.30 * attenduMs, 150);
+    if (tenueMs < attenduMs - tolCourt) return "courte";
+    if (avantSilence && tenueMs > attenduMs + tolLong) return "longue";
+    return "juste";
+  }
+
+  // ------------------------------------------------------------------
+  // Le juge : reçoit les frappes au fil de l'eau
+  // ------------------------------------------------------------------
+  /**
+   * cfg : { notes : [{ i, s, ds, mesure, nom, alter, pc, etiquette }]  (triées par s),
+   *         silences : [{ s, ds, mesure }], niveau, facteur, mode (1 | 2), exigerAlterations, jugerDurees,
+   *         mesureDe(s) → index de mesure }
+   */
+  function juge(cfg) {
+    var notes = cfg.notes, N = notes.length, niveau = cfg.niveau || NIVEAUX.normal, facteur = cfg.facteur > 0 ? cfg.facteur : 1;
+    var mode = cfg.mode === 2 ? 2 : 1;
+    var res = notes.map(function (n) {
+      return { i: n.i, mesure: n.mesure, etat: "attente", sFrappe: null, ecartMs: null, classe: null, sens: null, precision: 0,
+               seuils: null, hauteur: null, joue: null, tenueMs: null, attenduMs: null, duree: null };
+    });
+    var enTrop = [], frappes = {}, idSuivant = 1, base = 0;
+
+    function ms(ds) { return ds / facteur * 1000; }
+    function voisinMs(k) {
+      var a = k > 0 ? notes[k].s - notes[k - 1].s : Infinity, b = k < N - 1 ? notes[k + 1].s - notes[k].s : Infinity;
+      return ms(Math.min(a, b));
+    }
+    function seuilsDe(k) { return seuils(niveau, voisinMs(k)); }
+    function avantSilence(k) { return k === N - 1 || notes[k + 1].s - (notes[k].s + notes[k].ds) > 1e-6; }
+    function silenceA(s) {
+      var S = cfg.silences || [];
+      for (var j = 0; j < S.length; j++) if (s >= S[j].s - 1e-9 && s < S[j].s + S[j].ds) return j;
+      return -1;
+    }
+
+    function fermeFrappe(id, s) {
+      var f = frappes[id];
+      if (!f || f.relachee) return null;
+      f.relachee = true;
+      if (f.k < 0) return null;
+      var r = res[f.k], n = notes[f.k];
+      r.tenueMs = ms(s - f.s); r.attenduMs = ms(n.ds);
+      r.duree = cfg.jugerDurees ? jugeDuree(r.tenueMs, r.attenduMs, avantSilence(f.k)) : null;
+      return { type: "duree", i: n.i, k: f.k, tenueMs: r.tenueMs, attenduMs: r.attenduMs, duree: r.duree };
+    }
+
+    /** frappe : { s, nom, pc, etiquette } → jugement */
+    function frappe(h) {
+      var id = idSuivant++, k, meilleur = -1, dMin = Infinity, d, se;
+      // une nouvelle frappe termine la note encore tenue (jeu lié, touches différentes)
+      Object.keys(frappes).forEach(function (c) { if (!frappes[c].relachee && frappes[c].k >= 0) fermeFrappe(c, h.s); });
+      for (k = base; k < N; k++) {
+        d = ms(h.s - notes[k].s);                           // > 0 : en retard ; < 0 : en avance
+        if (d < -niveau.fenetre - 1) break;
+        if (res[k].etat !== "attente") continue;
+        se = seuilsDe(k);
+        if (Math.abs(d) <= se.fenetre && Math.abs(d) < dMin) { dMin = Math.abs(d); meilleur = k; }
+      }
+      if (meilleur < 0) {
+        var x = { s: h.s, mesure: cfg.mesureDe ? cfg.mesureDe(h.s) : null, silence: silenceA(h.s), joue: h.etiquette || null };
+        enTrop.push(x); frappes[id] = { k: -1, s: h.s, relachee: false };
+        return { type: "trop", id: id, mesure: x.mesure, silence: x.silence };
+      }
+      var n = notes[meilleur], r = res[meilleur];
+      se = seuilsDe(meilleur); d = ms(h.s - n.s);
+      r.etat = "jouee"; r.sFrappe = h.s; r.ecartMs = d; r.seuils = se;
+      r.classe = classe(d, se); r.sens = sens(d, se); r.precision = precision(d, se);
+      if (mode === 2) { r.hauteur = jugeHauteur(n, h, cfg.exigerAlterations !== false); r.joue = h.etiquette || null; }
+      frappes[id] = { k: meilleur, s: h.s, relachee: false };
+      return { type: "note", id: id, i: n.i, k: meilleur, ecartMs: d, classe: r.classe, sens: r.sens, precision: r.precision,
+               hauteur: r.hauteur, attendu: n.etiquette || null, joue: r.joue };
+    }
+
+    /** relâchement de la touche de la frappe `id` */
+    function relache(id, s) { return fermeFrappe(id, s); }
+
+    /** le temps passe : rend les notes qui viennent d'être manquées (fenêtre dépassée sans frappe) */
+    function avance(s) {
+      var perdues = [];
+      while (base < N) {
+        if (ms(s - notes[base].s) <= seuilsDe(base).fenetre) break;
+        if (res[base].etat === "attente") { res[base].etat = "oubliee"; perdues.push({ i: notes[base].i, k: base }); }
+        base++;
+      }
+      return perdues;
+    }
+
+    function termine(s) {
+      var perdues = avance(Infinity);
+      Object.keys(frappes).forEach(function (c) { if (!frappes[c].relachee) fermeFrappe(c, s); });
+      return perdues;
+    }
+    function regleFacteur(f) { if (f > 0) facteur = f; }
+
+    /**
+     * Reprise après une pause : on rejoue à partir de la position S (début d'une mesure).
+     * Tout ce qui a été jugé à partir de S est effacé ; ce qui précède est gardé.
+     */
+    function reculeA(S) {
+      var k, lim = S - 1e-9;
+      Object.keys(frappes).forEach(function (c) {
+        if (frappes[c].s >= lim) delete frappes[c];
+        else if (!frappes[c].relachee) fermeFrappe(c, S);
+      });
+      for (k = 0; k < N; k++) {
+        var r = res[k];
+        if (notes[k].s >= lim) {
+          r.etat = "attente"; r.sFrappe = null; r.ecartMs = null; r.classe = null; r.sens = null; r.precision = 0;
+          r.seuils = null; r.hauteur = null; r.joue = null; r.tenueMs = null; r.attenduMs = null; r.duree = null;
+        } else if (notes[k].s + notes[k].ds > S + 1e-9) { r.duree = null; }      // note coupée par la pause : durée non jugée
+      }
+      for (k = enTrop.length - 1; k >= 0; k--) if (enTrop[k].s >= lim) enTrop.splice(k, 1);
+      base = 0; while (base < N && notes[base].s < lim) base++;
+      for (k = 0; k < base; k++) if (res[k].etat === "attente") res[k].etat = "oubliee";
+    }
+
+    function resultats() {
+      return { notes: res, enTrop: enTrop, synthese: synthese({ notes: notes, res: res, enTrop: enTrop, silences: cfg.silences || [], mode: mode, jugerDurees: !!cfg.jugerDurees }) };
+    }
+    return { frappe: frappe, relache: relache, avance: avance, termine: termine, regleFacteur: regleFacteur, reculeA: reculeA,
+             resultats: resultats, seuilsDe: seuilsDe, etatDe: function (k) { return res[k]; } };
+  }
+
+  // ------------------------------------------------------------------
+  // Synthèse finale
+  // ------------------------------------------------------------------
+  function arrondi(x) { return Math.round(x * 10) / 10; }
+
+  function synthese(d) {
+    var notes = d.notes, res = d.res, enTrop = d.enTrop, N = notes.length, mode = d.mode;
+    var o = { mode: mode, notes: N, parfaits: 0, bons: 0, rates: 0, oubliees: 0, enTrop: enTrop.length, avance: 0, retard: 0,
+              notesJustes: 0, notesFausses: 0, alterationsOubliees: 0, dureesJugees: 0, dureesFausses: 0, courtes: 0, longues: 0,
+              ecartMoyenMs: 0, ecartAbsMoyenMs: 0 };
+    var somme = 0, sEc = 0, sAbs = 0, nEc = 0, parMesure = {};
+    function mes(m) { return parMesure[m] || (parMesure[m] = { mesure: m, notes: 0, total: 0, erreurs: 0, enTrop: 0 }); }
+    res.forEach(function (r) {
+      var v = 0, M = mes(r.mesure), faute = false;
+      M.notes++;
+      if (r.etat === "jouee") {
+        o[r.classe === "parfait" ? "parfaits" : r.classe === "bon" ? "bons" : "rates"]++;
+        if (r.sens === "avance") o.avance++; else if (r.sens === "retard") o.retard++;
+        somme += r.precision; sEc += r.ecartMs; sAbs += Math.abs(r.ecartMs); nEc++;
+        v = r.precision; if (r.classe === "rate") faute = true;
+        if (mode === 2) {
+          if (r.hauteur === "juste") o.notesJustes++;
+          else if (r.hauteur === "alteration") { o.alterationsOubliees++; v *= 0.75; faute = true; }
+          else if (r.hauteur === "fausse") { o.notesFausses++; v *= 0.5; faute = true; }
+        }
+        if (r.duree) {
+          o.dureesJugees++;
+          if (r.duree === "courte") { o.courtes++; o.dureesFausses++; v *= 0.85; faute = true; }
+          else if (r.duree === "longue") { o.longues++; o.dureesFausses++; v *= 0.85; faute = true; }
+        }
+      } else { o.oubliees++; faute = true; }
+      M.total += v; if (faute) M.erreurs++;
+    });
+    enTrop.forEach(function (x) { if (x.mesure != null) { var M = mes(x.mesure); M.enTrop++; M.erreurs++; } });
+
+    o.precisionRythme = N + o.enTrop > 0 ? arrondi(somme / (N + o.enTrop)) : 0;
+    o.ecartMoyenMs = nEc ? arrondi(sEc / nEc) : 0;
+    o.ecartAbsMoyenMs = nEc ? arrondi(sAbs / nEc) : 0;
+    o.pctNotes = mode === 2 && N ? arrondi(100 * o.notesJustes / N) : null;
+    o.pctDurees = o.dureesJugees ? arrondi(100 * (1 - o.dureesFausses / o.dureesJugees)) : null;
+
+    // silences : respecté = aucune frappe dedans, et la note d'avant n'a pas débordé
+    var S = d.silences, respectes = 0;
+    S.forEach(function (sil, j) {
+      var ok = !enTrop.some(function (x) { return x.silence === j; });
+      for (var k = 0; ok && k < N; k++) if (Math.abs(notes[k].s + notes[k].ds - sil.s) < 1e-6 && res[k].duree === "longue") ok = false;
+      if (ok) respectes++;
+    });
+    o.silences = S.length; o.silencesRespectes = respectes;
+
+    // score global
+    var dur = o.pctDurees;
+    if (mode === 2) o.score = dur == null ? 0.6 * o.precisionRythme + 0.4 * o.pctNotes : 0.5 * o.precisionRythme + 0.35 * o.pctNotes + 0.15 * dur;
+    else o.score = dur == null ? o.precisionRythme : 0.85 * o.precisionRythme + 0.15 * dur;
+    o.score = Math.round(o.score);
+    o.etoiles = o.score >= 92 ? 3 : o.score >= 80 ? 2 : o.score >= 60 ? 1 : 0;
+
+    // mesures : score de chacune, puis les plus difficiles
+    o.mesures = Object.keys(parMesure).map(function (k) {
+      var M = parMesure[k], n = M.notes + M.enTrop;
+      return { mesure: M.mesure, notes: M.notes, enTrop: M.enTrop, erreurs: M.erreurs, score: n ? Math.round(M.total / n) : 100 };
+    }).sort(function (a, b) { return a.mesure - b.mesure; });
+    o.difficiles = o.mesures.filter(function (M) { return M.score < 75 && (M.notes > 0 || M.enTrop > 0); })
+      .sort(function (a, b) { return a.score - b.score || a.mesure - b.mesure; }).slice(0, 6);
+    return o;
+  }
+
+  // ------------------------------------------------------------------
+  // Phrases du retour immédiat (français simple)
+  // ------------------------------------------------------------------
+  function msTxt(e) { var v = Math.round(e); return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v) + " ms"; }
+
+  function phraseRythme(r) {
+    if (r.classe === "parfait") return "Parfait";
+    if (r.classe === "bon") return r.sens === "avance" ? "Bien, un peu en avance" : r.sens === "retard" ? "Bien, un peu en retard" : "Bien";
+    return r.sens === "avance" ? "Trop tôt" : "Trop tard";
+  }
+  /** r : résultat de juge.frappe() → { texte, ton : 'ok' | 'moyen' | 'mauvais' } */
+  function phrase(r) {
+    if (!r) return { texte: "", ton: "" };
+    if (r.type === "trop") return { texte: r.silence >= 0 ? "Frappe en trop (pendant un silence)" : "Frappe en trop", ton: "mauvais" };
+    if (r.type === "oubli") return { texte: "Note oubliée", ton: "mauvais" };
+    if (r.type === "duree") {
+      if (r.duree === "courte") return { texte: "Durée : trop courte", ton: "moyen" };
+      if (r.duree === "longue") return { texte: "Durée : trop longue", ton: "moyen" };
+      return { texte: "", ton: "" };
+    }
+    var t = phraseRythme(r) + " (" + msTxt(r.ecartMs) + ")", ton = r.classe === "parfait" ? "ok" : r.classe === "bon" ? "moyen" : "mauvais";
+    if (r.hauteur === "juste") t = (r.attendu || "") + " ✓ · " + t;
+    else if (r.hauteur === "alteration") { t = "Altération oubliée : attendu " + r.attendu + (r.joue ? ", joué " + r.joue : "") + " · " + t; ton = "mauvais"; }
+    else if (r.hauteur === "fausse") { t = "Mauvaise note : attendu " + r.attendu + (r.joue ? ", joué " + r.joue : "") + " · " + t; ton = "mauvais"; }
+    return { texte: t, ton: ton };
+  }
+
+  /** les trois jugements d'une note, séparés : Hauteur / Durée / Rythme (pour le détail au clic) */
+  function detail(r, mode) {
+    var L = [];
+    if (r.etat !== "jouee") return ["Note oubliée : aucune frappe à cet endroit."];
+    if (mode === 2) L.push("Hauteur : " + (r.hauteur === "juste" ? "correcte" : r.hauteur === "alteration" ? "bon nom, mais ♯/♭ faux" : r.hauteur === "fausse" ? "fausse" + (r.joue ? " (joué " + r.joue + ")" : "") : "non jugée"));
+    if (r.duree) L.push("Durée : " + (r.duree === "juste" ? "correcte" : r.duree === "courte" ? "trop courte" : "trop longue") +
+                        " (tenue " + Math.round(r.tenueMs) + " ms, écrite " + Math.round(r.attenduMs) + " ms)");
+    L.push("Rythme : " + (r.sens === "juste" ? "juste" : r.sens === "avance" ? "en avance" : "en retard") + " (" + msTxt(r.ecartMs) + ", précision " + Math.round(r.precision) + " %)");
+    return L;
+  }
+
+  // ------------------------------------------------------------------
+  // Calibrage de la latence : l'élève frappe en même temps que des clics
+  // ------------------------------------------------------------------
+  function mediane(v) {
+    if (!v.length) return 0;
+    var t = v.slice().sort(function (a, b) { return a - b; }), m = t.length >> 1;
+    return t.length % 2 ? t[m] : (t[m - 1] + t[m]) / 2;
+  }
+  /**
+   * frappes, clics : heures en secondes (même horloge). Pour chaque clic, la frappe la plus proche (à moins de
+   * `portee` s, 0,3 par défaut), chaque frappe ne servant qu'une fois.
+   * → { n, medianeMs (> 0 : l'élève frappe APRÈS le clic), dispersionMs (écart médian autour de la médiane), ecarts }
+   */
+  function calibrage(frappes, clics, portee) {
+    var P = portee == null ? 0.3 : portee, prises = {}, ecarts = [];
+    clics.forEach(function (c) {
+      var meilleur = -1, d = Infinity;
+      frappes.forEach(function (f, i) { if (!prises[i] && Math.abs(f - c) < d) { d = Math.abs(f - c); meilleur = i; } });
+      if (meilleur >= 0 && d <= P) { prises[meilleur] = 1; ecarts.push((frappes[meilleur] - c) * 1000); }
+    });
+    var med = mediane(ecarts);
+    return { n: ecarts.length, medianeMs: Math.round(med), dispersionMs: Math.round(mediane(ecarts.map(function (e) { return Math.abs(e - med); }))), ecarts: ecarts };
+  }
+
+  RT.score = { NIVEAUX: NIVEAUX, mediane: mediane, calibrage: calibrage, seuils: seuils, precision: precision, classe: classe, sens: sens, jugeHauteur: jugeHauteur,
+               jugeDuree: jugeDuree, juge: juge, synthese: synthese, phrase: phrase, detail: detail, msTxt: msTxt };
+  if (typeof module !== "undefined" && module.exports) module.exports = RT.score;
+})(typeof window !== "undefined" ? window : globalThis);

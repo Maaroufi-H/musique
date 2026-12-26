@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rhythm Trainer : rythme et solfège</title>
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/hub.css">
+<link rel="stylesheet" href="rythme.css">
+</head>
+<body>
+<header class="site-bar"><div class="in">
+  <a class="home" href="../../index.html">Mon <span>site</span></a>
+  <nav><a href="../index.html" aria-current="true">Musique</a></nav>
+  <span class="crumbs"> › <a href="../index.html">Musique</a> › Rhythm Trainer</span>
+</div></header>
+
+<main class="wrap rt" id="rt">
+  <h1>Rhythm Trainer</h1>
+  <p class="lead">Frappe le rythme d'une partition au bon moment, puis dis le nom des notes. Chaque frappe est comparée à la partition,
+  à la milliseconde près : tu vois tout de suite si tu es en avance ou en retard, et à la fin quelles mesures retravailler.</p>
+
+  <!-- ============================================================ 1. choix de l'exercice -->
+  <section class="rt-carte" id="rtChoix" aria-labelledby="rtChoixTitre">
+    <div class="rt-carte-tete">
+      <h2 id="rtChoixTitre">1. Choisis un exercice</h2>
+      <div class="rt-seg" role="tablist" aria-label="Source des exercices">
+        <button type="button" role="tab" id="rtOngletLivre" aria-selected="true" aria-controls="rtListeLivre">Livre Pozzoli</button>
+        <button type="button" role="tab" id="rtOngletMes" aria-selected="false" aria-controls="rtListeMes">Mes partitions</button>
+      </div>
+    </div>
+    <div id="rtListeLivre" role="tabpanel" aria-labelledby="rtOngletLivre"></div>
+    <div id="rtListeMes" role="tabpanel" aria-labelledby="rtOngletMes" hidden>
+      <div class="rt-depot" id="rtDepot">
+        <p><b>Ouvre une partition</b> au format MusicXML (<code>.musicxml</code>, <code>.xml</code> ou <code>.mxl</code>) : dépose le fichier ici, ou
+        <label class="rt-lien" for="rtFichier">choisis un fichier</label>.</p>
+        <input type="file" id="rtFichier" accept=".musicxml,.xml,.mxl,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,text/xml,application/xml" hidden>
+        <p class="rt-note">La partition est lue dans ton navigateur, par calcul : rien n'est envoyé sur Internet. Une partition à plusieurs instruments
+        ou à plusieurs voix est acceptée : tu choisis ensuite l'instrument et la voix à frapper.</p>
+        <p class="rt-alerte" id="rtImportMsg" role="alert" hidden></p>
+      </div>
+      <div id="rtImports"></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 2. l'exercice -->
+  <section class="rt-carte" id="rtAtelier" aria-labelledby="rtTitre" hidden>
+    <div class="rt-carte-tete">
+      <div>
+        <h2 id="rtTitre">Exercice</h2>
+        <p class="rt-infos" id="rtInfos"></p>
+      </div>
+      <p class="rt-record" id="rtRecord"></p>
+    </div>
+    <p class="rt-alerte" id="rtAnomalie" hidden></p>
+    <p class="rt-note" id="rtAvert" hidden></p>
+
+    <div class="rt-ligne" id="rtLigneSource" hidden>
+      <label class="rt-groupe"><span class="rt-lib">Instrument</span><select id="rtPartie"></select></label>
+      <label class="rt-groupe"><span class="rt-lib">Voix à frapper</span><select id="rtVoix"></select></label>
+    </div>
+
+    <div class="rt-ligne">
+      <div class="rt-groupe">
+        <span class="rt-lib" id="rtModeLib">Mode</span>
+        <div class="rt-seg" id="rtMode" role="group" aria-labelledby="rtModeLib">
+          <button type="button" data-v="1" aria-pressed="true">Rythme</button>
+          <button type="button" data-v="2" aria-pressed="false">Rythme + notes</button>
+        </div>
+      </div>
+      <div class="rt-groupe">
+        <span class="rt-lib" id="rtNiveauLib">Tolérance</span>
+        <div class="rt-seg" id="rtNiveau" role="group" aria-labelledby="rtNiveauLib">
+          <button type="button" data-v="facile" aria-pressed="false">Facile</button>
+          <button type="button" data-v="normal" aria-pressed="true">Normal</button>
+          <button type="button" data-v="strict" aria-pressed="false">Strict</button>
+        </div>
+      </div>
+    </div>
+    <p class="rt-note" id="rtModeMsg"></p>
+
+    <div class="rt-ligne">
+      <div class="rt-groupe">
+        <label class="rt-lib" for="rtBpm">Vitesse</label>
+        <div class="rt-vitesse">
+          <button type="button" class="rt-btn rt-petit" id="rtMoins" aria-label="Moins vite">−</button>
+          <input type="number" id="rtBpm" min="20" max="300" step="1" inputmode="numeric" aria-describedby="rtBpmUnite">
+          <button type="button" class="rt-btn rt-petit" id="rtPlus" aria-label="Plus vite">+</button>
+          <span class="rt-note" id="rtBpmUnite">à la minute</span>
+        </div>
+        <div class="rt-pcts" id="rtPcts" role="group" aria-label="Vitesse par rapport à la partition">
+          <button type="button" class="rt-btn rt-petit" data-p="50">50 %</button>
+          <button type="button" class="rt-btn rt-petit" data-p="75">75 %</button>
+          <button type="button" class="rt-btn rt-petit" data-p="100">100 %</button>
+        </div>
+      </div>
+      <div class="rt-groupe">
+        <span class="rt-lib">Mesures</span>
+        <div class="rt-plage">
+          <label>de <select id="rtDe" aria-label="Première mesure"></select></label>
+          <label>à <select id="rtA" aria-label="Dernière mesure"></select></label>
+          <button type="button" class="rt-btn rt-petit" id="rtTout">Tout</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="rt-actions">
+      <button type="button" class="rt-btn rt-principal" id="rtCommencer">▶ Commencer</button>
+      <button type="button" class="rt-btn" id="rtPause" disabled>⏸ Pause</button>
+      <button type="button" class="rt-btn" id="rtRecommencer" disabled>↺ Recommencer</button>
+      <button type="button" class="rt-btn" id="rtEcouter">🎧 Écouter</button>
+    </div>
+
+    <div class="rt-tableau" id="rtTableau">
+      <div class="rt-temps" id="rtTemps" aria-hidden="true"></div>
+      <div class="rt-retour-bloc">
+        <p class="rt-retour" id="rtRetour" role="status" aria-live="polite">Règle la vitesse, puis « Commencer ».</p>
+        <p class="rt-retour2" id="rtRetour2" aria-live="polite"></p>
+      </div>
+      <div class="rt-jauge" id="rtJauge" aria-hidden="true" title="À gauche : en avance. À droite : en retard.">
+        <span class="rt-jauge-zone rt-z-bon"></span><span class="rt-jauge-zone rt-z-parfait"></span><span class="rt-jauge-centre"></span>
+        <span class="rt-jauge-point" id="rtJaugePoint" hidden></span>
+        <span class="rt-jauge-txt rt-jauge-g">en avance</span><span class="rt-jauge-txt rt-jauge-d">en retard</span>
+      </div>
+    </div>
+
+    <div class="rt-outils">
+      <label class="rt-groupe rt-en-ligne" id="rtAffichageBloc"><span class="rt-lib">Affichage</span>
+        <select id="rtAffichage"><option value="origine">Partition</option><option value="ligne">Rythme sur une ligne</option></select></label>
+      <span class="rt-groupe rt-en-ligne"><span class="rt-lib">Taille</span>
+        <button type="button" class="rt-btn rt-petit" id="rtZoomMoins" aria-label="Partition plus petite">A−</button>
+        <button type="button" class="rt-btn rt-petit" id="rtZoomPlus" aria-label="Partition plus grande">A+</button></span>
+      <span class="rt-note" id="rtPartitionMsg" role="status"></span>
+    </div>
+    <div class="rt-cadre" id="rtCadre"><div class="rt-partition" id="rtPartition"></div></div>
+    <p class="rt-legende" id="rtLegende" hidden>
+      <span><i class="rt-pastille rt-c-parfait"></i>Parfait</span><span><i class="rt-pastille rt-c-bon"></i>Bien</span>
+      <span><i class="rt-pastille rt-c-rate"></i>Trop tôt / trop tard</span><span><i class="rt-pastille rt-c-oubli"></i>Oubliée</span>
+      <span class="rt-mode2"><i class="rt-pastille rt-c-fausse"></i>Mauvaise note</span><span class="rt-mode2"><i class="rt-pastille rt-c-alteration"></i>♯ / ♭ oublié</span>
+      <span><b class="rt-croix">×</b>Frappe en trop</span><span><i class="rt-pastille rt-c-difficile"></i>Mesure difficile</span>
+      <span class="rt-note">Clique sur une note pour le détail.</span>
+    </p>
+
+    <div class="rt-pave" id="rtPave">
+      <button type="button" class="rt-frappe" id="rtFrappe">FRAPPE<small id="rtFrappeAide">Espace, une touche ou un clic</small></button>
+      <div class="rt-clavier" id="rtClavier" hidden>
+        <div class="rt-noires" id="rtNoires"></div>
+        <div class="rt-blanches" id="rtBlanches"></div>
+        <p class="rt-note" id="rtClavierAide">Appuie au début de la note en donnant son nom, relâche à la fin.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 3. résultats -->
+  <section class="rt-carte" id="rtResultats" aria-labelledby="rtResTitre" hidden>
+    <div class="rt-carte-tete">
+      <h2 id="rtResTitre">Résultat</h2>
+      <p class="rt-record" id="rtResRecord"></p>
+    </div>
+    <div class="rt-score-bloc">
+      <div class="rt-score" id="rtScore" aria-label="Score global">–</div>
+      <div>
+        <div class="rt-etoiles" id="rtEtoiles" aria-hidden="true"></div>
+        <p class="rt-res-phrase" id="rtResPhrase"></p>
+      </div>
+    </div>
+    <div class="rt-chiffres" id="rtChiffres"></div>
+    <div id="rtEcartsBloc">
+      <h3>Tes écarts, note après note</h3>
+      <div class="rt-ecarts" id="rtEcarts"></div>
+      <p class="rt-note">Au-dessus de la ligne : en retard. En dessous : en avance. Les traits rouges en bas : notes oubliées.</p>
+    </div>
+    <h3>Mesures les plus difficiles</h3>
+    <div class="rt-difficiles" id="rtDifficiles"></div>
+    <div class="rt-actions">
+      <button type="button" class="rt-btn rt-principal" id="rtRejouerDifficiles">Rejouer les mesures difficiles</button>
+      <button type="button" class="rt-btn" id="rtRejouerTout">↺ Recommencer</button>
+      <button type="button" class="rt-btn" id="rtVoirPartition">Voir les erreurs sur la partition</button>
+    </div>
+    <h3>Tes derniers essais</h3>
+    <div id="rtHistorique"></div>
+  </section>
+
+  <!-- ============================================================ réglages et aide -->
+  <details class="rt-carte" id="rtReglages">
+    <summary>Réglages</summary>
+    <div class="rt-reglages">
+      <div class="rt-reglage">
+        <label for="rtLatence"><b>Décalage de l'appareil</b></label>
+        <div class="rt-vitesse"><input type="number" id="rtLatence" min="-150" max="500" step="1" inputmode="numeric"> <span>ms</span>
+          <button type="button" class="rt-btn rt-petit" id="rtCalibrer">Mesurer</button></div>
+        <p class="rt-note">Un clavier, un écran tactile ou un casque sans fil ajoutent un petit retard. « Mesurer » : frappe 12 fois en même temps que le clic,
+        et l'application retient ton décalage habituel. Valeur positive = tes frappes arrivent après le clic.</p>
+        <p class="rt-retour2" id="rtCalibMsg" role="status"></p>
+        <button type="button" class="rt-frappe rt-calib" id="rtCalibFrappe" hidden>FRAPPE<small>en même temps que le clic (ou barre d'espace)</small></button>
+      </div>
+      <div class="rt-reglage">
+        <label><input type="checkbox" id="rtExiger"> <b>Exiger les dièses et les bémols</b></label>
+        <p class="rt-note">Coché : pour un FA♯ il faut donner FA♯. Décoché : le nom seul (FA) suffit.</p>
+        <label><input type="checkbox" id="rtDurees"> <b>Juger la durée des notes</b></label>
+        <p class="rt-note">En mode « Rythme + notes » : on regarde aussi le moment où tu relâches.</p>
+      </div>
+      <div class="rt-reglage">
+        <label><input type="checkbox" id="rtMetronome"> <b>Métronome pendant l'exercice</b></label><br>
+        <label><input type="checkbox" id="rtSonFrappes"> <b>Son de mes frappes</b></label>
+        <p class="rt-note">Avec un casque sans fil, le son de tes frappes arrive en retard : décoche-le.</p>
+        <label for="rtVolume"><b>Volume</b></label> <input type="range" id="rtVolume" min="0" max="100" step="5">
+      </div>
+    </div>
+  </details>
+
+  <details class="rt-carte" id="rtAide">
+    <summary>Aide</summary>
+    <div class="rt-aide">
+      <h3>Les deux modes</h3>
+      <ul>
+        <li><b>Rythme</b> : frappe au moment exact où chaque note commence (barre d'espace, n'importe quelle lettre, clic ou doigt sur le grand bouton).
+        Pendant un silence, on ne frappe pas.</li>
+        <li><b>Rythme + notes</b> : en plus, donne le nom de la note. Appuie au début de la note, relâche à la fin.
+        Clavier : la rangée du milieu <span class="rt-touches" id="rtAideBlanches">A S D F G H J</span> = DO RÉ MI FA SOL LA SI (ou les chiffres 1 à 7) ;
+        la rangée du dessus <span class="rt-touches" id="rtAideNoires">W E T Y U</span> = les dièses et bémols. Sur un écran tactile : les boutons sous la partition.
+        MI♯, SI♯, DO♭ et FA♭ n'ont pas de touche à eux : comme au piano, la touche du même son est acceptée (MI♯ = touche du FA), ou leur bouton à l'écran.</li>
+      </ul>
+      <h3>Ce qui est jugé</h3>
+      <ul>
+        <li>Chaque frappe : l'écart en millisecondes avec l'heure prévue, en avance ou en retard. Trois tolérances : Facile, Normal, Strict.
+        Quand les notes sont très rapprochées, la tolérance se resserre toute seule.</li>
+        <li>Les notes oubliées, les frappes en trop, les silences respectés.</li>
+        <li>En mode « Rythme + notes » : le nom de la note, le dièse ou le bémol, et la durée tenue, chacun à part.</li>
+      </ul>
+      <h3>Raccourcis</h3>
+      <ul><li><b>Entrée</b> : commencer. <b>Échap</b> : pause. La vitesse peut être changée pendant l'exercice.</li></ul>
+      <h3>Tes partitions et tes scores</h3>
+      <ul><li>Tout reste sur cet appareil, dans ce navigateur : rien n'est envoyé sur Internet. Une partition ouverte est gardée pour la prochaine visite si elle n'est pas trop grosse ;
+      « Supprimer » l'enlève. Formats acceptés : MusicXML (.musicxml, .xml) et MusicXML compressé (.mxl).</li></ul>
+      <h3>Limites connues</h3>
+      <ul>
+        <li>Les reprises ne sont pas rejouées : chaque mesure est lue une seule fois.</li>
+        <li>Les petites notes d'ornement et les notes cachées de la partition sont ignorées.</li>
+        <li>Un accord compte pour une seule frappe ; en mode « Rythme + notes », on donne le nom de sa note la plus haute.</li>
+        <li>Pas de reconnaissance de la voix : le nom des notes se donne au clavier ou avec les boutons.</li>
+      </ul>
+    </div>
+  </details>
+</main>
+
+<script src="../saxophone/lib/opensheetmusicdisplay.min.js"></script>
+<script src="donnees/pozzoli.js"></script>
+<script src="js/rt-xml.js"></script>
+<script src="js/rt-modele.js"></script>
+<script src="js/rt-moteur.js"></script>
+<script src="js/rt-entrees.js"></script>
+<script src="js/rt-score.js"></script>
+<script src="js/rt-partition.js"></script>
+<script src="js/rt-exercices.js"></script>
+<script src="js/rt-app.js"></script>
+</body>
+</html>

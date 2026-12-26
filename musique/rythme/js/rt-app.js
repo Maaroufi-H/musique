@@ -1,0 +1,977 @@
+/* ==========================================================================
+   Rhythm Trainer — rt-app.js  (8/8 : l'écran)
+   Relie les autres fichiers : liste des exercices, réglages, partition,
+   moteur, frappes, jugement, résultats. Aucune mesure de temps ici : les
+   heures viennent du moteur (rt-moteur.js) et des événements (rt-entrees.js).
+   ========================================================================== */
+(function (root) {
+  "use strict";
+  var RT = root.RT = root.RT || {};
+  var doc = root.document;
+  if (!doc || !doc.getElementById || !doc.getElementById("rt")) return;
+
+  var M = RT.modele, SC = RT.score;
+  function $(id) { return doc.getElementById(id); }
+  /** crée un élément : el("button", { class: "x", type: "button" }, "texte" | [enfants]) — jamais de HTML venu d'un fichier */
+  function el(nom, attrs, contenu) {
+    var e = doc.createElement(nom), k;
+    if (attrs) for (k in attrs) if (attrs[k] != null && attrs[k] !== false) e.setAttribute(k, attrs[k] === true ? "" : attrs[k]);
+    if (contenu != null) (Array.isArray(contenu) ? contenu : [contenu]).forEach(function (c) { if (c != null) e.appendChild(typeof c === "string" ? doc.createTextNode(c) : c); });
+    return e;
+  }
+  function vide(e) { while (e.firstChild) e.removeChild(e.firstChild); }
+  function borne(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  // ------------------------------------------------------------------
+  // État
+  // ------------------------------------------------------------------
+  var magasin = RT.exercices.cree();
+  var reglages = magasin.reglages();
+  var horloge = RT.moteur.horlogeReelle();
+  var sons = RT.moteur.sons();
+  var finMoteur = false;
+  var moteur = RT.moteur.cree({ horloge: horloge, surPlan: surPlan, surFin: function () { finMoteur = true; } });
+  var partition = RT.partition.cree($("rtPartition"), { surClic: surClicPartition });
+  var entrees = RT.entrees.cree({
+    horloge: horloge,
+    actif: function () { return E.etat === "jeu" || E.etat === "calibrage"; },
+    mode: function () { return E.etat === "calibrage" ? 1 : E.mode; },
+    surAppui: surAppui, surRelache: surRelache, surCommande: surCommande
+  });
+
+  /** E : l'exercice ouvert et les choix de l'élève */
+  var E = { etat: "repos", fiche: null, xml: "", brut: null, resume: null, ex: null, mode: 1, bpm: 80, partie: 0, selection: null,
+            de: 0, a: 0, vue: "origine", xmlLigne: null, xmlSeul: {}, numeros: [], modeVoulu: 1, bpmVoulu: 0 };
+  var J = null;          // l'essai en cours (jeu ou écoute)
+  var C = null;          // le calibrage en cours
+  var dernier = null;    // dernier essai terminé : { run, res }
+  var raf = 0, jetonDepart = 0, jetonVue = 0, dernMesureSon = 0, robotAttente = null, minuteriesRobot = [];
+  var libelles = null, retraitsClavier = [];
+
+  function latS() { return reglages.latenceMs / 1000; }
+  function niveau() { return SC.NIVEAUX[reglages.niveau] || SC.NIVEAUX.normal; }
+  function facteurDe(bpm) { return E.ex && E.ex.bpmDepart > 0 ? bpm / E.ex.bpmDepart : 1; }
+  function finMesure(b) { return b + 1 < E.ex.mesures.length ? E.ex.mesures[b + 1].s : E.ex.sTotal; }
+  function nbTemps(m) { return Math.max(1, Math.round((m.senza ? 4 * m.battue : m.nominale) / m.battue)); }
+  /** nom court d'une mesure : son numéro écrit, ou « levée » pour un départ en levée */
+  function nomMesure(k) {
+    var m = E.ex && E.ex.mesures[k];
+    if (m && m.levee) return "levée";
+    return E.numeros[k] != null ? E.numeros[k] : String(k + 1);
+  }
+  /** « la mesure 12 », « la levée » ; maj = true : « Mesure 12 », « Levée » */
+  function laMesure(k, maj) {
+    var m = E.ex && E.ex.mesures[k];
+    if (m && m.levee) return maj ? "Levée" : "la levée";
+    return (maj ? "Mesure " : "la mesure ") + nomMesure(k);
+  }
+  function nomBattue(b) {
+    var noms = { "0.25": "double croche", "0.5": "croche", "0.75": "croche pointée", "1": "noire", "1.5": "noire pointée", "2": "blanche", "3": "blanche pointée", "4": "ronde" };
+    return noms[String(Math.round(b * 1000) / 1000)] || "temps";
+  }
+  function dateCourte(iso) {
+    var d = new Date(iso); if (isNaN(d)) return "";
+    function z(v) { return (v < 10 ? "0" : "") + v; }
+    return z(d.getDate()) + "/" + z(d.getMonth() + 1) + "/" + d.getFullYear() + " " + z(d.getHours()) + ":" + z(d.getMinutes());
+  }
+  function etoilesTxt(n) { return "★★★".slice(0, n) + "☆☆☆".slice(0, 3 - n); }
+  /** nombre à la française : 60.4 → « 60,4 » */
+  function fr(v) { return String(v).replace(".", ","); }
+
+  // ------------------------------------------------------------------
+  // Messages
+  // ------------------------------------------------------------------
+  function dit(texte, ton) {
+    var r = $("rtRetour");
+    r.textContent = texte; r.className = "rt-retour" + (ton ? " rt-" + ton : "");
+  }
+  function dit2(texte) { $("rtRetour2").textContent = texte || ""; }
+  function jauge(ecartMs, seuils) {
+    var p = $("rtJaugePoint");
+    if (ecartMs == null || !seuils || !(seuils.fenetre > 0)) { p.hidden = true; return; }
+    p.hidden = false; p.style.left = (50 + 50 * borne(ecartMs / seuils.fenetre, -1, 1)) + "%";
+  }
+  function majJauge() {
+    var n = niveau(), j = $("rtJauge");
+    j.style.setProperty("--p", (100 * n.parfait / n.fenetre) + "%"); j.style.setProperty("--b", (100 * n.bon / n.fenetre) + "%");
+  }
+
+  // ------------------------------------------------------------------
+  // 1. Listes d'exercices et import
+  // ------------------------------------------------------------------
+  function scoreTxt(id) {
+    var a = magasin.scores(id, 1).meilleur, b = magasin.scores(id, 2).meilleur, t = [];
+    if (a) t.push(etoilesTxt(a.etoiles || 0) + " " + a.score);
+    if (b) t.push("notes : " + b.score);
+    return t.join(" · ");
+  }
+  function boutonExo(fiche, lignes) {
+    var b = el("button", { type: "button", class: "rt-exo", "data-id": fiche.id, "aria-current": E.fiche && E.fiche.id === fiche.id ? "true" : null });
+    lignes.forEach(function (l, k) { if (l) b.appendChild(el(k === 0 ? "b" : "span", k === 2 ? { class: "rt-exo-detail" } : null, l)); });
+    var s = scoreTxt(fiche.id);
+    if (s) b.appendChild(el("span", { class: "rt-exo-score" }, s));
+    b.addEventListener("click", function () { ouvre(fiche.id); $("rtAtelier").scrollIntoView({ behavior: "smooth", block: "start" }); });
+    return b;
+  }
+  function dessineListes() {
+    var L = $("rtListeLivre"); vide(L);
+    var tous = magasin.livre().slice().sort(function (x, y) { return x.num - y.num; });
+    if (!tous.length) L.appendChild(el("p", { class: "rt-note" }, "Les exercices du livre n'ont pas pu être chargés (fichier donnees/pozzoli.js absent)."));
+    if (tous.length) {
+      var pgs = tous.map(function (f) { return f.page; }).filter(function (x) { return x > 0; });
+      L.appendChild(el("p", { class: "rt-note" }, "Il nuovo Pozzoli, Solfeggi parlati e cantati, vol. 1 : exercices n° " + tous[0].num + " à " + tous[tous.length - 1].num +
+        (pgs.length ? " (pages " + Math.min.apply(null, pgs) + " à " + Math.max.apply(null, pgs) + " du livre)." : ".")));
+      var g = el("div", { class: "rt-exos" });
+      tous.forEach(function (f) { g.appendChild(boutonExo(f, ["n° " + f.num, (f.page ? "p. " + f.page + " · " : "") + f.chiffrage + (f.hauteurs ? " · avec les notes" : ""), f.sujet])); });
+      L.appendChild(g);
+    }
+    var I = $("rtImports"); vide(I);
+    magasin.imports().forEach(function (f) {
+      var ligne = el("div", { class: "rt-import" });
+      ligne.appendChild(boutonExo(f, [f.titre, (f.nom ? f.nom + " · " : "") + "ouverte le " + dateCourte(f.date), f.garde ? "gardée dans ce navigateur" : "jusqu'à la fermeture de la page"]));
+      var s = el("button", { type: "button", class: "rt-btn rt-petit", "aria-label": "Supprimer la partition " + f.titre }, "Supprimer");
+      s.addEventListener("click", function () {
+        if (E.fiche && E.fiche.id === f.id) { arrete(true); $("rtAtelier").hidden = true; $("rtResultats").hidden = true; E.fiche = null; E.ex = null; }
+        magasin.supprimeImport(f.id); dessineListes();
+      });
+      ligne.appendChild(s); I.appendChild(ligne);
+    });
+  }
+  function onglet(mes) {
+    $("rtOngletLivre").setAttribute("aria-selected", mes ? "false" : "true"); $("rtOngletMes").setAttribute("aria-selected", mes ? "true" : "false");
+    $("rtListeLivre").hidden = !!mes; $("rtListeMes").hidden = !mes;
+  }
+  function alerteImport(texte) { var m = $("rtImportMsg"); m.textContent = texte || ""; m.hidden = !texte; }
+
+  /** fichier choisi ou déposé → partition importée et ouverte */
+  function importe(fichier) {
+    alerteImport("");
+    if (!fichier) return Promise.resolve(false);
+    if (fichier.size > 40 * 1024 * 1024) { alerteImport("Fichier trop gros (plus de 40 Mo)."); return Promise.resolve(false); }
+    return fichier.arrayBuffer().then(function (ab) { return importeOctets(new Uint8Array(ab), fichier.name); })
+      .catch(function (e) { alerteImport("Impossible d'ouvrir « " + fichier.name + " » : " + (e && e.message ? e.message : e)); return false; });
+  }
+  function importeOctets(octets, nom) {
+    return RT.xml.xmlDepuisOctets(octets).then(function (texte) {
+      var brut = RT.xml.litPartition(texte);                  // lève une erreur claire si ce n'est pas une partition
+      var titre = brut.titre || String(nom || "Partition").replace(/\.(musicxml|xml|mxl)$/i, "");
+      var r = magasin.ajouteImport(nom || "", texte, titre);
+      onglet(true); dessineListes();
+      if (r.raison) alerteImport(r.raison);
+      ouvre(r.id);
+      return r.id;
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // 2. Ouvrir un exercice
+  // ------------------------------------------------------------------
+  function ficheDe(id) {
+    var l = magasin.livre().concat(magasin.imports());
+    for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
+    return null;
+  }
+  function ouvre(id, o) {
+    o = o || {};
+    var fiche = ficheDe(id), xml = fiche ? magasin.xmlDe(id) : null, brut;
+    if (!fiche || !xml) return false;
+    arrete(true);
+    try { brut = RT.xml.litPartition(xml); }
+    catch (e) { $("rtAtelier").hidden = false; $("rtTitre").textContent = fiche.titre; alerteExo("Cette partition ne peut pas être lue : " + e.message); return false; }
+    var p = magasin.prefs(id);
+    E.fiche = fiche; E.xml = xml; E.brut = brut; E.resume = M.resume(brut); E.xmlSeul = {};
+    E.partie = borne(p.partie | 0, 0, brut.parties.length - 1);
+    E.selection = p.selection || null;
+    E.modeVoulu = o.mode || p.mode || 1; E.bpmVoulu = p.bpm || 0;
+    magasin.enregistrePrefs("_dernier", { id: id });
+    $("rtAtelier").hidden = false;
+    construitEx();
+    doc.querySelectorAll(".rt-exo").forEach(function (b) { if (b.getAttribute("data-id") === id) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
+    return true;
+  }
+  function alerteExo(texte) { var a = $("rtAnomalie"); a.textContent = texte || ""; a.hidden = !texte; }
+
+  function construitEx() {
+    var ex = M.construit(E.brut, { partie: E.partie, selection: E.selection });
+    E.ex = ex; E.selection = ex.selection; E.partie = ex.partie;
+    E.xmlLigne = null;
+    try { E.xmlLigne = M.xmlRythme(ex); } catch (e) { E.xmlLigne = null; }
+    // numéros des mesures : ceux de la partition s'ils se suivent, sinon 1, 2, 3…
+    var fiables = ex.mesures.every(function (m, k) { return /^\d+$/.test(m.numero) && (k === 0 || +m.numero === +ex.mesures[k - 1].numero + 1); });
+    E.numeros = ex.mesures.map(function (m, k) { return fiables ? m.numero : String(k + 1); });
+    E.de = 0; E.a = ex.mesures.length - 1;
+    E.mode = E.modeVoulu === 2 && ex.aHauteurs ? 2 : 1;
+    E.bpm = borne(Math.round(E.bpmVoulu || ex.bpmDepart), 20, 300);
+    dernier = null; $("rtResultats").hidden = true; $("rtLegende").hidden = true;
+    entrees.regleAlterations(ex.alterations);
+    majSource(); majPlage(); majInfos(); majMode(); majVitesse(); majClavier(); majRecord(); majAffichage();
+    regleEtat("repos");
+    dit(ex.evenements.length ? "Règle la vitesse, puis « Commencer »." : "Aucune note à frapper dans cette sélection.", "");
+    dit2(""); jauge(null); prepareTemps(nbTemps(ex.mesures[0]), false);
+    dessinePartition();
+  }
+  function sauvePrefs() {
+    if (E.fiche) magasin.enregistrePrefs(E.fiche.id, { bpm: E.bpm, mode: E.mode, partie: E.partie, selection: E.selection });
+  }
+
+  function majInfos() {
+    var ex = E.ex, f = E.fiche, t = [];
+    $("rtTitre").textContent = f.titre || ex.titre || "Exercice";
+    if (f.type === "livre") { t.push("Livre Pozzoli" + (f.page ? ", page " + f.page : "")); t.push("exercice n° " + f.num); }
+    else { if (ex.compositeur) t.push(ex.compositeur); if (E.brut.parties.length > 1) t.push(ex.nomPartie); }
+    t.push("mesure à " + ex.chiffrageDepart);
+    t.push(ex.mesures.length + " mesure" + (ex.mesures.length > 1 ? "s" : ""));
+    t.push(nomBattue(ex.battueDepart) + " = " + Math.round(ex.bpmDepart) + (ex.tempoEcrit ? "" : " (vitesse non écrite : proposée)"));
+    t.push(ex.evenements.length + " notes à frapper");
+    if (f.sujet) t.push("on travaille : " + f.sujet);
+    $("rtInfos").textContent = t.join(" · ");
+    alerteExo(f.anomalies || "");
+    var av = ex.avertissements.slice(), a = $("rtAvert");
+    if (ex.mesures[0] && ex.mesures[0].levee) av.unshift("Départ en levée : le décompte s'arrête juste avant la première note.");
+    a.textContent = av.join(" "); a.hidden = !av.length;
+  }
+
+  function majSource() {
+    var r = E.resume, P = $("rtPartie"), V = $("rtVoix"), moi = r[E.partie], sel = E.ex.selection;
+    vide(P); vide(V);
+    r.forEach(function (p) { P.appendChild(el("option", { value: p.index, selected: p.index === E.partie }, p.nom + (p.percussion ? " (percussion)" : ""))); });
+    moi.voix.forEach(function (v) {
+      V.appendChild(el("option", { value: "v:" + v.id, selected: sel.type === "voix" && sel.id === v.id }, "Voix " + v.id + " (" + v.attaques + " notes)"));
+    });
+    if (moi.portees > 1) for (var n = 1; n <= moi.portees; n++) {
+      V.appendChild(el("option", { value: "p:" + n, selected: sel.type === "portee" && sel.n === n }, "Portée " + n + (n === 1 ? " (du haut)" : n === moi.portees ? " (du bas)" : "")));
+    }
+    if (moi.voix.length > 1) V.appendChild(el("option", { value: "tout", selected: sel.type === "tout" }, "Toutes les voix réunies (rythme résultant)"));
+    P.parentNode.hidden = r.length < 2; V.parentNode.hidden = V.options.length < 2;
+    $("rtLigneSource").hidden = r.length < 2 && V.options.length < 2;
+  }
+  function majPlage() {
+    var D = $("rtDe"), A = $("rtA"), ex = E.ex;
+    vide(D); vide(A);
+    ex.mesures.forEach(function (m, k) {
+      var t = nomMesure(k);
+      D.appendChild(el("option", { value: k, selected: k === E.de }, t)); A.appendChild(el("option", { value: k, selected: k === E.a }, t));
+    });
+    $("rtTout").classList.toggle("rt-choisi", E.de === 0 && E.a === ex.mesures.length - 1);
+  }
+  function reglePlage(de, a) {
+    var n = E.ex.mesures.length;
+    de = borne(de | 0, 0, n - 1); a = borne(a | 0, 0, n - 1);
+    if (a < de) { var x = de; de = a; a = x; }
+    E.de = de; E.a = a; $("rtDe").value = de; $("rtA").value = a;
+    $("rtTout").classList.toggle("rt-choisi", de === 0 && a === n - 1);
+    partition.plage(de, a); partition.vaMesure(de);
+  }
+
+  function majMode() {
+    var ex = E.ex, b2 = $("rtMode").querySelector('[data-v="2"]'), msg = [], n = niveau();
+    $("rtMode").querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(+b.getAttribute("data-v") === E.mode)); });
+    b2.disabled = !ex.aHauteurs;
+    $("rt").classList.toggle("rt-mode-2", E.mode === 2);
+    if (!ex.aHauteurs) {
+      msg.push("« Rythme + notes » n'est pas disponible ici : cette partition n'a que le rythme (toutes les notes sont sur la même ligne)." +
+               (E.fiche.type === "livre" ? " Il le sera quand la partition complète de l'exercice aura été ajoutée." : ""));
+    } else if (E.mode === 2) {
+      msg.push("Appuie au début de chaque note sur la touche de son nom, relâche à la fin." +
+               (ex.alterations.length ? " Dièses et bémols de cette partition : " + ex.alterations.map(function (a) { return a.etiquette; }).join(", ") + "." : ""));
+    } else msg.push("Frappe au début de chaque note. Pendant un silence, on ne frappe pas.");
+    msg.push("Tolérance " + n.nom + " : parfait jusqu'à " + n.parfait + " ms d'écart, bien jusqu'à " + n.bon + " ms, raté au-delà de " + n.fenetre + " ms" +
+             " (ces marges se resserrent toutes seules quand deux notes sont très rapprochées).");
+    $("rtModeMsg").textContent = msg.join(" ");
+    $("rtNiveau").querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === reglages.niveau)); });
+    $("rtFrappe").hidden = E.mode === 2; $("rtClavier").hidden = E.mode !== 2;
+    majJauge();
+  }
+  /** change de mode : 1 = rythme, 2 = rythme + notes (seulement si la partition a de vraies hauteurs) */
+  function regleMode(m) {
+    E.mode = m === 2 && E.ex.aHauteurs ? 2 : 1; E.modeVoulu = E.mode;
+    majMode(); majRecord();
+    var avant = $("rtAffichage").value;
+    majAffichage();
+    if ($("rtAffichage").value !== avant || (E.vue === "ligne") !== ($("rtAffichage").value === "ligne")) dessinePartition();
+  }
+  function majVitesse() {
+    var ex = E.ex;
+    $("rtBpm").value = E.bpm;
+    $("rtBpmUnite").textContent = nomBattue(ex.battueDepart) + (ex.battueDepart === 1 ? "s" : "") + " à la minute";
+    $("rtPcts").querySelectorAll("button").forEach(function (b) {
+      b.classList.toggle("rt-choisi", Math.round(ex.bpmDepart * (+b.getAttribute("data-p")) / 100) === E.bpm);
+    });
+  }
+  function regleBpm(v, sansSauver) {
+    if (!E.ex) return;
+    E.bpm = borne(Math.round(+v) || Math.round(E.ex.bpmDepart), 20, 300);
+    majVitesse();
+    if (!sansSauver) sauvePrefs();
+    if (J && (E.etat === "jeu" || E.etat === "ecoute" || E.etat === "pause")) {      // changement de vitesse pendant l'exercice
+      J.facteur = facteurDe(E.bpm); J.bpm = E.bpm; J.vitesseChangee = true;
+      moteur.regleFacteur(J.facteur);                       // le juge suit : voir vitesseDuJuge()
+      if (J.robot && E.etat === "jeu" && J.courant) { videRobot(); planifieRobot(J.courant.a, J.courant.b); }
+    }
+  }
+  function majRecord() {
+    var s = E.fiche ? magasin.scores(E.fiche.id, E.mode).meilleur : null, r = $("rtRecord");
+    vide(r);
+    if (!s) { r.textContent = "Pas encore de score pour cet exercice."; return; }
+    r.appendChild(doc.createTextNode("Meilleur score : ")); r.appendChild(el("b", null, s.score + " / 100 " + etoilesTxt(s.etoiles || 0)));
+    r.appendChild(el("br")); r.appendChild(doc.createTextNode(s.bpm + " à la minute, " + (SC.NIVEAUX[s.niveau] ? SC.NIVEAUX[s.niveau].nom : "") + ", le " + dateCourte(s.date)));
+  }
+
+  /** boutons des noms de notes (mode solfège) */
+  function majClavier() {
+    retraitsClavier.forEach(function (f) { f(); }); retraitsClavier = [];
+    var B = $("rtBlanches"), N = $("rtNoires"), L = libelles || {};
+    vide(B); vide(N);
+    RT.entrees.NOMS.forEach(function (nom, k) {
+      var code = RT.entrees.TOUCHE_DE_BLANCHE[k];
+      var b = el("button", { type: "button", class: "rt-touche", "aria-label": nom }, [nom, el("small", null, (L[code] || code.slice(3)) + " · " + (k + 1))]);
+      B.appendChild(b);
+      retraitsClavier.push(entrees.pave(b, "b" + k, function () { return RT.entrees.noteNaturelle(k); }));
+    });
+    (E.ex ? E.ex.alterations : []).forEach(function (a, k) {
+      var code = RT.entrees.TOUCHE_DE_NOIRE[a.pc], blanche = RT.entrees.DEMI.indexOf(a.pc);
+      if (!code && blanche >= 0) code = RT.entrees.TOUCHE_DE_BLANCHE[blanche];          // MI♯ sonne comme FA : même touche
+      var b = el("button", { type: "button", class: "rt-touche rt-noire", "aria-label": a.etiquette }, [a.etiquette, code ? el("small", null, L[code] || code.slice(3)) : null]);
+      N.appendChild(b);
+      retraitsClavier.push(entrees.pave(b, "n" + k, function () { return { nom: a.nom, alter: a.alter, pc: a.pc, etiquette: a.etiquette }; }));
+    });
+    N.hidden = !N.firstChild;
+  }
+
+  // ------------------------------------------------------------------
+  // 3. La partition à l'écran
+  // ------------------------------------------------------------------
+  function msgPartition(t) { $("rtPartitionMsg").textContent = t || ""; }
+  /** le fichier tel quel peut-il être donné au dessin ? (une seule partie, fichier ordinaire qui commence par <?xml) */
+  function fichierTelQuel() {
+    return E.brut.parties.length === 1 && /^\uFEFF?\s*<\?xml/.test(E.xml) && E.xml.slice(0, 4000).indexOf("<score-timewise") < 0;
+  }
+  /** la partie choisie seule, réécrite proprement (plusieurs instruments, fichier « timewise », ou fichier que le dessin refuse tel quel) */
+  function xmlPartieSeule() {
+    var c = E.xmlSeul[E.ex.partie];
+    if (!c) { c = RT.xml.partieSeule(E.xml, E.ex.partie); E.xmlSeul[E.ex.partie] = c; }
+    return c;
+  }
+  function majAffichage() {
+    var S = $("rtAffichage"), possible = !!E.xmlLigne && E.ex.aHauteurs && E.mode === 1;      // pour dire le nom des notes, il faut les voir
+    $("rtAffichageBloc").hidden = !possible;
+    S.value = possible && reglages.affichage === "ligne" ? "ligne" : "origine";
+  }
+  function dessinePartition() {
+    var jeton = ++jetonVue, ex = E.ex, voulu = $("rtAffichage").value === "ligne" && E.xmlLigne ? "ligne" : "origine", essais = [];
+    // du plus fidèle au plus sûr : le fichier tel quel, la partie réécrite proprement, puis le rythme sur une ligne
+    if (voulu === "ligne") essais.push("ligne");
+    if (fichierTelQuel()) essais.push("fichier");
+    essais.push("partie");
+    if (voulu !== "ligne" && E.xmlLigne) essais.push("ligne");
+    E.refusDessin = [];                                       // pourquoi un essai de dessin a échoué (dépannage)
+    function essai(k) {
+      if (jeton !== jetonVue) return;
+      if (k >= essais.length) { E.vue = "aucune"; msgPartition("Cette partition ne peut pas être dessinée ici. L'exercice reste jouable : suis les battements et les messages."); return; }
+      var ligne = essais[k] === "ligne", xml;
+      try { xml = ligne ? E.xmlLigne : essais[k] === "fichier" ? E.xml : xmlPartieSeule(); }
+      catch (e) { E.refusDessin.push({ essai: essais[k], message: String(e && e.message ? e.message : e) }); essai(k + 1); return; }
+      partition.affiche(xml, ex, { uneLigne: ligne, zoom: reglages.zoom || 0 }).then(function (r) {
+        if (jeton !== jetonVue) return;
+        E.vue = ligne ? "ligne" : "origine";
+        var manque = r.notes - r.trouvees;
+        msgPartition(((ligne ? "ligne" : "origine") !== voulu ? "Affichage de secours : le rythme sur une ligne (la partition d'origine ne peut pas être dessinée). " : "") +
+                     (manque > 0 ? manque + " note(s) non retrouvée(s) sur le dessin : elles sont jugées quand même." : ""));
+        partition.plage(E.de, E.a);
+        if (dernier) recolore(dernier);
+      }, function (e) { if (jeton === jetonVue) E.refusDessin.push({ essai: essais[k], message: String(e && e.message ? e.message : e) }); essai(k + 1); });
+    }
+    msgPartition("Dessin de la partition…");
+    root.setTimeout(function () { essai(0); }, 20);
+  }
+
+  // ------------------------------------------------------------------
+  // 4. État de l'écran
+  // ------------------------------------------------------------------
+  function regleEtat(etat) {
+    E.etat = etat;
+    var actif = etat === "jeu" || etat === "pause" || etat === "ecoute", occupe = actif || etat === "calibrage", notes = !!(E.ex && E.ex.evenements.length);
+    $("rt").classList.toggle("rt-joue", etat === "jeu" || etat === "pause");
+    doc.body.classList.toggle("rt-en-jeu", etat === "jeu" || etat === "pause");
+    $("rtCommencer").textContent = etat === "jeu" || etat === "pause" ? "■ Arrêter" : "▶ Commencer";
+    $("rtCommencer").disabled = !notes || etat === "calibrage";
+    $("rtPause").textContent = etat === "pause" ? "▶ Reprendre" : "⏸ Pause";
+    $("rtPause").disabled = !(etat === "jeu" || etat === "pause");
+    $("rtRecommencer").disabled = !notes || !(etat === "jeu" || etat === "pause" || (etat === "repos" && !!dernier));
+    $("rtEcouter").textContent = etat === "ecoute" ? "■ Arrêter l'écoute" : "🎧 Écouter";
+    $("rtEcouter").disabled = !notes || etat === "jeu" || etat === "pause" || etat === "calibrage";
+    ["rtPartie", "rtVoix", "rtDe", "rtA", "rtTout", "rtAffichage", "rtZoomMoins", "rtZoomPlus", "rtCalibrer", "rtLatence", "rtExiger", "rtDurees"].forEach(function (id) { $(id).disabled = occupe && !(id === "rtCalibrer" && etat === "calibrage"); });
+    $("rtMode").querySelectorAll("button").forEach(function (b) { b.disabled = occupe || (b.getAttribute("data-v") === "2" && !(E.ex && E.ex.aHauteurs)); });
+    $("rtNiveau").querySelectorAll("button").forEach(function (b) { b.disabled = occupe; });
+    $("rtCalibrer").textContent = etat === "calibrage" ? "Arrêter" : "Mesurer";
+    $("rtCalibFrappe").hidden = etat !== "calibrage";
+  }
+
+  function prepareTemps(n, decompte) {
+    var T = $("rtTemps");
+    if (T.children.length !== n) { vide(T); for (var k = 1; k <= n; k++) T.appendChild(el("span", { class: "rt-t" }, String(k))); }
+    T.classList.toggle("rt-decompte", !!decompte);
+    T.querySelectorAll(".rt-actif").forEach(function (e) { e.classList.remove("rt-actif", "rt-fort"); });
+  }
+  function montreTemps(b) {
+    prepareTemps(Math.max(b.total, b.n), b.decompte);
+    var c = $("rtTemps").children[b.n - 1];
+    if (c) { c.classList.add("rt-actif"); if (b.fort) c.classList.add("rt-fort"); }
+    if (b.decompte) { dit("Décompte : " + b.n, ""); if (J) J.enDecompte = true; }
+    else if (J && J.enDecompte) { J.enDecompte = false; if (!J.aFrappe) dit(J.ecoute ? "Écoute…" : "À toi !", ""); }
+  }
+
+  // ------------------------------------------------------------------
+  // 5. Jouer
+  // ------------------------------------------------------------------
+  function arreteSonsTenus() { if (J) { Object.keys(J.arrets).forEach(function (c) { try { J.arrets[c](); } catch (e) { /* déjà arrêté */ } }); J.arrets = {}; } }
+  function videRobot() { minuteriesRobot.forEach(function (m) { root.clearTimeout(m); }); minuteriesRobot = []; }
+
+  /** arrête tout (jeu, écoute, calibrage) sans résultat */
+  function arrete(silencieux) {
+    jetonDepart++;
+    if (raf) { root.cancelAnimationFrame(raf); raf = 0; }
+    videRobot();
+    moteur.arrete(); arreteSonsTenus(); sons.coupe();
+    var etait = E.etat;
+    J = null; C = null;
+    partition.surligne(-1); partition.lecture(null);
+    if (etait !== "repos" && E.ex) { partition.plage(E.de, E.a); if (dernier) partition.plages(dernier.run.plages); }
+    if (E.etat !== "repos") regleEtat("repos");
+    if (!silencieux && etait !== "repos") { dit(etait === "ecoute" ? "Écoute arrêtée." : etait === "calibrage" ? "Mesure arrêtée." : "Exercice arrêté.", ""); dit2(""); }
+    if (E.ex) prepareTemps(nbTemps(E.ex.mesures[E.de] || E.ex.mesures[0]), false);
+  }
+
+  /** groupes de mesures voisines : [3, 4, 9] → [[3, 4], [9, 9]] */
+  function groupes(indices) {
+    var t = indices.slice().sort(function (a, b) { return a - b; }), g = [];
+    t.forEach(function (m) { var d = g[g.length - 1]; if (d && m <= d[1] + 1) d[1] = Math.max(d[1], m); else g.push([m, m]); });
+    return g;
+  }
+
+  /**
+   * Lance un essai. plages : [[de, a], …] (index de mesures) ; rien = les mesures choisies.
+   * ecoute = true : l'application joue le modèle, rien n'est jugé.
+   */
+  function commence(plages, ecoute) {
+    var ex = E.ex;
+    if (!ex || !ex.evenements.length) return false;
+    var robot = robotAttente; robotAttente = null;
+    arrete(true);
+    var pl = (plages && plages.length ? plages : [[E.de, E.a]]).map(function (p) { return [borne(p[0], 0, ex.mesures.length - 1), borne(p[1], 0, ex.mesures.length - 1)]; })
+      .sort(function (a, b) { return a[0] - b[0]; });
+    function dans(m) { return pl.some(function (p) { return m >= p[0] && m <= p[1]; }); }
+    var notes = ex.evenements.filter(function (e) { return dans(e.mesure); });
+    if (!notes.length) { dit("Aucune note à frapper dans ces mesures.", "mauvais"); return false; }
+    var f = facteurDe(E.bpm), n = niveau();
+    J = { ecoute: !!ecoute, plages: pl, iPlage: 0, notes: notes, niveau: n, facteur: f, mode: E.mode, bpm: E.bpm, vitesseChangee: false,
+          complet: pl.length === 1 && pl[0][0] === 0 && pl[0][1] === ex.mesures.length - 1,
+          ouvertes: {}, arrets: {}, reels: {}, fileTemps: [], iNote: 0, surlignee: -1, courant: null, juge: null, robot: robot, aFrappe: false, enDecompte: false };
+    if (!ecoute) {
+      J.juge = SC.juge({ notes: notes, silences: ex.silences.filter(function (s) { return dans(s.mesure); }), niveau: n, facteur: f, mode: E.mode,
+                         exigerAlterations: reglages.exigerAlterations, jugerDurees: E.mode === 2 && reglages.jugerDurees,
+                         mesureDe: function (s) { return ex.mesureDe(ex.carte.qDe(s)); } });
+      dernier = null; partition.efface(); $("rtResultats").hidden = true; $("rtLegende").hidden = true;
+    }
+    partition.plages(pl);
+    regleEtat(ecoute ? "ecoute" : "jeu");
+    dit("Prépare-toi…", ""); dit2(""); jauge(null);
+    if (doc.activeElement && doc.activeElement.blur && doc.activeElement !== doc.body) doc.activeElement.blur();
+    if (!ecoute) $("rtTableau").scrollIntoView({ behavior: "smooth", block: "start" });
+    sons.regleVolume(reglages.volume);
+    var jeton = ++jetonDepart;
+    sons.pret().then(function () {
+      if (jeton !== jetonDepart || !J) return;
+      sons.mesure(); lancePlage(0, pl[0][0]);
+      if (!raf) raf = root.requestAnimationFrame(boucle);
+    });
+    return true;
+  }
+
+  /** démarre le moteur sur la plage n° k, à partir de la mesure mDepart, après un décompte */
+  function lancePlage(k, mDepart) {
+    var ex = E.ex, b = J.plages[k][1], a = borne(mDepart, J.plages[k][0], b), plan = [];
+    var dec = M.decompte(ex, a), sDeb = ex.mesures[a].s, sFin = finMesure(b), nA = nbTemps(ex.mesures[a]);
+    dec.forEach(function (d) { plan.push({ s: d.s, type: "clic", n: d.n, fort: d.fort, decompte: true, total: nA }); });
+    M.battements(ex, a, b).forEach(function (t) { plan.push({ s: t.s, type: "clic", n: t.n, fort: t.fort, decompte: false, total: nbTemps(ex.mesures[t.mesure]) }); });
+    if (J.ecoute) J.notes.forEach(function (e) { if (e.mesure >= a && e.mesure <= b) plan.push({ s: e.s, type: "note", ev: e }); });
+    var queue = J.ecoute ? 0.05 : ((J.niveau.fenetre + 80) / 1000 + Math.max(0, latS())) * J.facteur;
+    J.iPlage = k;
+    J.courant = { a: a, b: b, sDeb: sDeb, sFin: sFin, sEntree: dec.length ? dec[0].s : sDeb };
+    J.fileTemps = []; J.surlignee = -1; J.enDecompte = false; finMoteur = false;
+    J.iNote = 0; while (J.iNote < J.notes.length && J.notes[J.iNote].mesure < a) J.iNote++;
+    prepareTemps(nA, true);
+    partition.surligne(-1); partition.vaMesure(a);
+    moteur.demarre({ sDepart: J.courant.sEntree, sFin: sFin + queue, plan: plan, facteur: J.facteur, delai: 0.35 });
+    if (J.robot) planifieRobot(a, b);
+  }
+
+  /** le moteur annonce, un peu à l'avance, chaque clic (et chaque note du modèle) avec son heure exacte */
+  function surPlan(e, te) {
+    if (C) {
+      sons.clic(te, e.fort, 0.6); if (e.k >= CAL_ECOUTE) C.clics.push(te); C.file.push(te);
+      if (C.robot && e.k >= CAL_ECOUTE) {                    // essai automatique : une frappe décalée de C.robot(k) ms
+        var ms = C.robot(e.k - CAL_ECOUTE);
+        if (ms != null) root.setTimeout(function () { if (C) surAppui({ cle: "c:" + e.k, t: te + ms / 1000, note: null, source: "robot" }); }, Math.max(0, (te - horloge.maintenant()) * 1000));
+      }
+      return;
+    }
+    if (!J) return;
+    if (e.type === "clic") {
+      if (e.decompte || J.ecoute || reglages.metronome) sons.clic(te, e.fort, 0.5);
+      J.fileTemps.push({ te: te, n: e.n, fort: e.fort, decompte: e.decompte, total: e.total });
+    } else if (e.type === "note") {
+      if (J.mode === 2 && e.ev.midi != null) sons.note(te, e.ev.ds / moteur.facteur(), e.ev.midi + (E.ex.transpose || 0), 0.3);
+      else sons.tac(te, 0.6);
+    }
+  }
+
+  /** à chaque image : battements, note en cours, tête de lecture, notes manquées, fin */
+  function boucle() {
+    raf = 0;
+    if (C) { boucleCalibrage(); return; }
+    if (!J || (E.etat !== "jeu" && E.etat !== "ecoute")) return;
+    var t = horloge.maintenant(), tv = t - latS(), ex = E.ex, c = J.courant;
+    if (t - dernMesureSon > 0.5) { sons.mesure(); dernMesureSon = t; }
+    while (J.fileTemps.length && J.fileTemps[0].te <= tv) montreTemps(J.fileTemps.shift());
+    if (moteur.etat() === "marche") {
+      var s = moteur.sA(tv);
+      if (s >= c.sDeb) {
+        while (J.iNote < J.notes.length && J.notes[J.iNote].s <= s + 1e-6 && J.notes[J.iNote].mesure <= c.b) J.iNote++;
+        var n = J.iNote > 0 ? J.notes[J.iNote - 1] : null;
+        var idx = n && n.mesure >= c.a && n.s + n.ds > s ? n.i : -1;
+        if (idx !== J.surlignee) { J.surlignee = idx; partition.surligne(idx); }
+        partition.lecture(ex.carte.qDe(Math.min(s, c.sFin - 1e-6)));
+      } else partition.lecture(ex.mesures[c.a].q);
+      if (J.juge) { vitesseDuJuge(tv); J.juge.avance(s).forEach(noteOubliee); }
+    }
+    if (finMoteur) { finMoteur = false; finPlage(); if (!J) return; }
+    raf = root.requestAnimationFrame(boucle);
+  }
+  /** le juge exprime les écarts en vraies millisecondes : il lui faut la vitesse en vigueur à l'heure t */
+  function vitesseDuJuge(t) { if (J && J.juge && moteur.etat() === "marche") J.juge.regleFacteur(moteur.facteurA(t)); }
+  function noteOubliee(p) {
+    partition.colore(p.i, "oubli");
+    if (E.etat === "jeu") { dit("Note oubliée", "mauvais"); jauge(null); }
+  }
+
+  /** hauteur à faire entendre pour un nom de note : la plus proche de la note attendue à cet instant */
+  function midiPour(note, s) {
+    var avant = J.notes[J.iNote - 1], apres = J.notes[J.iNote], n = avant || apres;
+    if (avant && apres && s != null && Math.abs(apres.s - s) < Math.abs(avant.s - s)) n = apres;
+    var base = n && n.midi != null ? n.midi : 67;
+    if (note.pc == null) return base + (E.ex.transpose || 0);
+    return base + ((note.pc - (((base % 12) + 12) % 12) + 18) % 12) - 6 + (E.ex.transpose || 0);
+  }
+
+  function surAppui(a) {
+    if (C) { C.frappes.push(a.t); return; }
+    if (E.etat !== "jeu" || !J || !J.juge) return;
+    var enMarche = moteur.etat() === "marche", s = enMarche ? moteur.sA(a.t - latS()) : null, c = J.courant;
+    if (reglages.sonFrappes) {
+      if (J.mode === 2 && a.note) J.arrets[a.cle] = sons.note(null, null, midiPour(a.note, s), 0.28); else sons.tac(null, 0.45);
+    }
+    if (!enMarche || !c) return;
+    vitesseDuJuge(a.t - latS());
+    if (s < c.sDeb - J.niveau.fenetre / 1000 * moteur.facteurA(a.t - latS())) return;    // pendant le décompte : rien n'est jugé
+    var r = J.juge.frappe({ s: s, nom: a.note ? a.note.nom : null, pc: a.note ? a.note.pc : null, etiquette: a.note ? a.note.etiquette : null });
+    J.ouvertes[a.cle] = r.id; J.aFrappe = true;
+    if (r.type === "note") {
+      var ev = E.ex.evenements[r.i];
+      J.reels[r.i] = { attendu: ev.s / moteur.facteurA(a.t - latS()), ecartMs: r.ecartMs };
+      partition.colore(r.i, r.hauteur === "fausse" ? "fausse" : r.hauteur === "alteration" ? "alteration" : r.classe);
+      jauge(r.ecartMs, J.juge.seuilsDe(r.k));
+    } else { partition.marqueTrop(E.ex.carte.qDe(s)); jauge(null); }
+    var ph = SC.phrase(r); dit(ph.texte, ph.ton); dit2("");
+  }
+  function surRelache(a) {
+    if (J && J.arrets[a.cle]) { try { J.arrets[a.cle](); } catch (e) { /* déjà arrêté */ } delete J.arrets[a.cle]; }
+    if (E.etat !== "jeu" || !J || !J.juge) return;
+    var id = J.ouvertes[a.cle];
+    if (id == null) return;
+    delete J.ouvertes[a.cle];
+    if (moteur.etat() !== "marche") return;
+    vitesseDuJuge(a.t - latS());
+    var r = J.juge.relache(id, moteur.sA(a.t - latS()));
+    if (r && (r.duree === "courte" || r.duree === "longue")) {
+      partition.marqueDuree(r.i, r.duree);
+      dit2(SC.phrase(r).texte + " (tenue " + Math.round(r.tenueMs) + " ms, écrite " + Math.round(r.attenduMs) + " ms)");
+    }
+  }
+  function surCommande(c) {
+    if (c === "pause") { if (E.etat === "jeu") pause(); else if (E.etat === "calibrage") arrete(); }
+    else if (c === "demarrer") { if (E.etat === "repos") commence(); else if (E.etat === "pause") reprend(); }
+  }
+
+  function finPlage() {
+    if (J.iPlage + 1 < J.plages.length) { lancePlage(J.iPlage + 1, J.plages[J.iPlage + 1][0]); return; }
+    if (J.ecoute) { arrete(true); dit("Écoute terminée. À toi : « Commencer ».", ""); return; }
+    termine();
+  }
+
+  function pause() {
+    if (E.etat !== "jeu" || !J || !J.courant) return;
+    if (finMoteur || moteur.etat() === "fini") return;       // la dernière mesure vient de finir : le résultat arrive
+    var c = J.courant, s = moteur.etat() === "marche" ? moteur.sA(horloge.maintenant() - latS()) : c.sDeb;
+    moteur.pause(); videRobot(); arreteSonsTenus(); sons.coupe();
+    if (raf) { root.cancelAnimationFrame(raf); raf = 0; }
+    J.mPause = borne(E.ex.mesureDe(E.ex.carte.qDe(borne(s, c.sDeb, c.sFin - 1e-6))), c.a, c.b);
+    regleEtat("pause");
+    partition.lecture(null);
+    dit("Pause. La reprise se fera au début de " + laMesure(J.mPause) + ", après un décompte.", ""); dit2("");
+  }
+  function reprend() {
+    if (E.etat !== "pause" || !J) return;
+    var ex = E.ex, m = J.mPause, sM = ex.mesures[m].s;
+    J.juge.reculeA(sM); J.ouvertes = {};
+    partition.effaceDepuis(ex.mesures[m].q);
+    J.notes.forEach(function (e, k) { if (e.s < sM - 1e-9 && J.juge.etatDe(k).etat === "oubliee") partition.colore(e.i, "oubli"); });
+    regleEtat("jeu"); dit("Prépare-toi…", ""); jauge(null);
+    if (doc.activeElement && doc.activeElement.blur && doc.activeElement !== doc.body) doc.activeElement.blur();
+    var jeton = ++jetonDepart;
+    sons.pret().then(function () {
+      if (jeton !== jetonDepart || !J) return;
+      lancePlage(J.iPlage, m);
+      if (!raf) raf = root.requestAnimationFrame(boucle);
+    });
+  }
+
+  function termine() {
+    var run = J;
+    run.juge.termine(run.courant.sFin).forEach(noteOubliee);
+    arreteSonsTenus(); videRobot();
+    var res = run.juge.resultats();
+    J = null;
+    if (raf) { root.cancelAnimationFrame(raf); raf = 0; }
+    partition.surligne(-1); partition.lecture(null);
+    prepareTemps(nbTemps(E.ex.mesures[run.plages[0][0]]), false); jauge(null);
+    dernier = { run: run, res: res, enregistre: false };
+    regleEtat("repos");
+    montreResultats(dernier);
+  }
+
+  // ------------------------------------------------------------------
+  // 6. Calibrage de la latence
+  // ------------------------------------------------------------------
+  var CAL_PERIODE = 0.6, CAL_ECOUTE = 4, CAL_FRAPPES = 12;
+  function calibre() {
+    if (E.etat === "calibrage") { arrete(); $("rtCalibMsg").textContent = "Mesure arrêtée."; return; }
+    arrete(true);
+    C = { clics: [], frappes: [], file: [], robot: robotCalibrage };
+    robotCalibrage = null;
+    regleEtat("calibrage");
+    $("rtCalibMsg").textContent = "Écoute les " + CAL_ECOUTE + " premiers clics, puis frappe en même temps que les " + CAL_FRAPPES + " suivants (barre d'espace ou bouton ci-dessous).";
+    var plan = [];
+    for (var k = 0; k < CAL_ECOUTE + CAL_FRAPPES; k++) plan.push({ s: k * CAL_PERIODE, type: "cal", k: k, fort: k < CAL_ECOUTE });
+    if (doc.activeElement && doc.activeElement.blur && doc.activeElement !== doc.body) doc.activeElement.blur();
+    sons.regleVolume(reglages.volume);
+    var jeton = ++jetonDepart;
+    sons.pret().then(function () {
+      if (jeton !== jetonDepart || !C) return;
+      sons.mesure(); finMoteur = false;
+      moteur.demarre({ sDepart: 0, sFin: (CAL_ECOUTE + CAL_FRAPPES) * CAL_PERIODE + 0.35, plan: plan, facteur: 1, delai: 0.4 });
+      if (!raf) raf = root.requestAnimationFrame(boucle);
+    });
+  }
+  function boucleCalibrage() {
+    var t = horloge.maintenant(), b = $("rtCalibFrappe");
+    while (C.file.length && C.file[0] <= t) { C.file.shift(); b.classList.add("rt-battue"); C.eteindre = t + 0.09; }
+    if (C.eteindre && t > C.eteindre) { b.classList.remove("rt-battue"); C.eteindre = 0; }
+    if (finMoteur) { finMoteur = false; finCalibrage(); return; }
+    raf = root.requestAnimationFrame(boucle);
+  }
+  function finCalibrage() {
+    var r = SC.calibrage(C.frappes, C.clics), msg;
+    $("rtCalibFrappe").classList.remove("rt-battue");
+    C = null; moteur.arrete(); regleEtat("repos");
+    if (r.n >= 8) {
+      reglages.latenceMs = borne(r.medianeMs, -150, 500); magasin.enregistreReglages(reglages); $("rtLatence").value = reglages.latenceMs;
+      msg = "Décalage mesuré : " + r.medianeMs + " ms sur " + r.n + " frappes (régularité : ± " + r.dispersionMs + " ms). C'est enregistré." +
+            (r.dispersionMs > 40 ? " Tes frappes étaient irrégulières : refais la mesure pour être sûr." : "");
+    } else msg = "Seulement " + r.n + " frappe(s) reconnue(s) sur " + CAL_FRAPPES + " : recommence en frappant en même temps que chaque clic. Rien n'a été changé.";
+    $("rtCalibMsg").textContent = msg;
+    dernierCalibrage = r;
+  }
+  var dernierCalibrage = null, robotCalibrage = null;
+
+  // ------------------------------------------------------------------
+  // 7. Résultats
+  // ------------------------------------------------------------------
+  function chiffre(titre, valeur, detail) {
+    return el("div", { class: "rt-chiffre" }, [el("span", null, titre), el("b", null, String(valeur)), detail ? el("small", null, detail) : null]);
+  }
+  function classeDe(r) { return r.etat !== "jouee" ? "oubli" : r.hauteur === "fausse" ? "fausse" : r.hauteur === "alteration" ? "alteration" : r.classe; }
+
+  /** remet sur la partition les couleurs d'un essai terminé (après un nouveau dessin) */
+  function recolore(d) {
+    partition.efface(); partition.plages(d.run.plages);
+    d.res.notes.forEach(function (r, k) {
+      var i = d.run.notes[k].i;
+      if (r.etat === "attente") return;
+      partition.colore(i, classeDe(r));
+      if (r.duree === "courte" || r.duree === "longue") partition.marqueDuree(i, r.duree);
+    });
+    d.res.enTrop.forEach(function (x) { partition.marqueTrop(E.ex.carte.qDe(x.s)); });
+    d.res.synthese.difficiles.forEach(function (m) { partition.teinte(m.mesure, "difficile"); });
+  }
+
+  function montreResultats(d) {
+    var y = d.res.synthese, run = d.run, N = y.notes;
+    recolore(d);
+    if (!d.enregistre) {
+      d.enregistre = true;
+      d.record = magasin.ajouteScore(E.fiche.id, run.mode, { score: y.score, etoiles: y.etoiles, precision: y.precisionRythme, notes: y.pctNotes, bpm: run.bpm,
+        niveau: run.niveau.cle, partiel: run.complet ? null : run.plages.map(function (p) { return nomMesure(p[0]) + (p[1] > p[0] ? "–" + nomMesure(p[1]) : ""); }).join(", ") });
+    }
+    $("rtScore").textContent = y.score;
+    var et = $("rtEtoiles"); vide(et);
+    for (var k = 0; k < 3; k++) et.appendChild(el("span", { class: k < y.etoiles ? null : "rt-vide" }, "★"));
+    var ph = y.score >= 92 ? "Excellent !" : y.score >= 80 ? "Très bien." : y.score >= 60 ? "Bien. Encore un peu de travail sur les mesures marquées en rouge."
+      : "À retravailler : essaie plus lentement (50 % ou 75 %), mesure par mesure.";
+    if (y.parfaits + y.bons + y.rates >= 4 && Math.abs(y.ecartMoyenMs) >= 15) ph += " En moyenne, tu frappes " + Math.abs(Math.round(y.ecartMoyenMs)) + " ms trop " + (y.ecartMoyenMs < 0 ? "tôt." : "tard.");
+    if (!run.complet) ph += " (Essai sur une partie de l'exercice : il ne compte pas pour le meilleur score.)";
+    $("rtResPhrase").textContent = ph;
+    var rr = $("rtResRecord"); vide(rr);
+    if (d.record && d.record.record) rr.appendChild(el("b", null, d.record.precedent ? "Nouveau meilleur score ! (avant : " + d.record.precedent.score + ")" : "Premier score enregistré."));
+    else if (d.record && d.record.meilleur) rr.textContent = "Meilleur score : " + d.record.meilleur.score + " / 100";
+
+    var G = $("rtChiffres"); vide(G);
+    G.appendChild(chiffre("Précision du rythme", fr(y.precisionRythme) + " %", "écart moyen : " + Math.round(y.ecartAbsMoyenMs) + " ms"));
+    if (run.mode === 2) G.appendChild(chiffre("Notes reconnues", fr(y.pctNotes) + " %", y.notesJustes + " sur " + N));
+    G.appendChild(chiffre("Parfait", y.parfaits, "sur " + N + " notes"));
+    G.appendChild(chiffre("Bien", y.bons, "un peu en avance ou en retard"));
+    G.appendChild(chiffre("En avance / en retard", y.avance + " / " + y.retard, "frappes hors de la zone « parfait »"));
+    G.appendChild(chiffre("Trop tôt ou trop tard", y.rates, "frappes ratées"));
+    G.appendChild(chiffre("Notes oubliées", y.oubliees));
+    G.appendChild(chiffre("Frappes en trop", y.enTrop));
+    if (y.silences) G.appendChild(chiffre("Silences respectés", y.silencesRespectes + " / " + y.silences));
+    if (run.mode === 2) G.appendChild(chiffre("Erreurs de solfège", y.notesFausses + y.alterationsOubliees, y.notesFausses + " mauvaise(s) note(s), " + y.alterationsOubliees + " ♯/♭ oublié(s)"));
+    if (y.dureesJugees) G.appendChild(chiffre("Durées fausses", y.dureesFausses + " / " + y.dureesJugees, y.courtes + " trop courte(s), " + y.longues + " trop longue(s)"));
+
+    $("rtResultats").hidden = false; $("rtLegende").hidden = false;      // visible d'abord : le graphique prend la largeur du bloc
+    dessineEcarts(d);
+    var D = $("rtDifficiles"); vide(D);
+    if (!y.difficiles.length) D.appendChild(el("p", { class: "rt-note" }, "Aucune mesure en dessous de 75 % : rien à signaler."));
+    y.difficiles.forEach(function (m) {
+      var b = el("button", { type: "button", class: "rt-btn rt-petit" }, laMesure(m.mesure, true) + " · " + fr(m.score) + " % · rejouer");
+      b.addEventListener("click", function () { commence([[m.mesure, m.mesure]]); });
+      D.appendChild(b);
+    });
+    $("rtRejouerDifficiles").disabled = !y.difficiles.length;
+    dessineHistorique(run.mode);
+    majRecord(); dessineListes();
+    dit("Terminé : " + y.score + " / 100. Les erreurs sont marquées sur la partition.", y.score >= 80 ? "ok" : y.score >= 60 ? "moyen" : "mauvais"); dit2("");
+    $("rtResultats").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  /** petit graphique : l'écart de chaque frappe (haut = en retard, bas = en avance) */
+  function dessineEcarts(d) {
+    var hote = $("rtEcarts"), notes = d.res.notes, n = notes.length, F = d.run.niveau.fenetre, NS = "http://www.w3.org/2000/svg";
+    vide(hote);
+    $("rtEcartsBloc").hidden = n < 2;
+    if (n < 2) return;
+    var W = Math.max(300, hote.clientWidth || 600), H = 120, y0 = 52, amp = 44;
+    function s(nom, attrs) { var e = doc.createElementNS(NS, nom); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+    var svg = s("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Écart de chaque frappe par rapport à l'heure prévue" });
+    svg.appendChild(s("rect", { x: 0, y: y0 - amp * d.run.niveau.bon / F, width: W, height: 2 * amp * d.run.niveau.bon / F, fill: "var(--rt-bon)", opacity: 0.13 }));
+    svg.appendChild(s("rect", { x: 0, y: y0 - amp * d.run.niveau.parfait / F, width: W, height: 2 * amp * d.run.niveau.parfait / F, fill: "var(--rt-parfait)", opacity: 0.2 }));
+    svg.appendChild(s("line", { x1: 0, x2: W, y1: y0, y2: y0, stroke: "var(--muted)", "stroke-width": 1 }));
+    var mesPrec = null;
+    notes.forEach(function (r, k) {
+      var x = (k + 0.5) / n * W, ev = d.run.notes[k];
+      if (mesPrec !== null && ev.mesure !== mesPrec) svg.appendChild(s("line", { x1: (k / n) * W, x2: (k / n) * W, y1: 4, y2: H - 4, stroke: "var(--line)", "stroke-width": 1 }));
+      mesPrec = ev.mesure;
+      if (r.etat !== "jouee") { svg.appendChild(s("rect", { x: x - 1.5, y: H - 16, width: 3, height: 12, fill: "var(--rt-oubli)" })); return; }
+      svg.appendChild(s("circle", { cx: x, cy: y0 - amp * borne(r.ecartMs / F, -1.15, 1.15), r: Math.max(2.2, Math.min(4.5, W / n / 3)), fill: "var(--rt-" + (r.classe === "rate" ? "rate" : r.classe) + ")" }));
+    });
+    hote.appendChild(svg);
+  }
+
+  function dessineHistorique(mode) {
+    var H = $("rtHistorique"), h = magasin.scores(E.fiche.id, mode).historique.slice(0, 8);
+    vide(H);
+    if (!h.length) { H.appendChild(el("p", { class: "rt-note" }, "Pas encore d'essai enregistré.")); return; }
+    var t = el("table", { class: "rt-histo" }), tete = el("tr");
+    ["Date", "Score", "Rythme", mode === 2 ? "Notes" : null, "Vitesse", "Tolérance", "Mesures"].forEach(function (c) { if (c) tete.appendChild(el("th", null, c)); });
+    t.appendChild(tete);
+    h.forEach(function (e) {
+      var l = el("tr");
+      [dateCourte(e.date), e.score + " " + etoilesTxt(e.etoiles || 0), (e.precision != null ? fr(e.precision) + " %" : ""), mode === 2 ? (e.notes != null ? fr(e.notes) + " %" : "") : null,
+       (e.bpm || "") + " à la minute", SC.NIVEAUX[e.niveau] ? SC.NIVEAUX[e.niveau].nom : "", e.partiel ? String(e.partiel) : "tout"].forEach(function (c) { if (c !== null) l.appendChild(el("td", null, String(c))); });
+      t.appendChild(l);
+    });
+    H.appendChild(el("div", { class: "rt-histo-cadre" }, t));
+  }
+
+  /** clic sur la partition : détail d'une note après un essai */
+  function surClicPartition(c) {
+    if (c.type !== "note" || !dernier || E.etat !== "repos") { partition.fermeBulle(); return; }
+    var k = -1;
+    dernier.run.notes.forEach(function (e, j) { if (e.i === c.i) k = j; });
+    if (k < 0) { partition.fermeBulle(); return; }
+    var r = dernier.res.notes[k], ev = dernier.run.notes[k], reel = dernier.run.reels[ev.i], L = [];
+    function sec(v) { return (Math.round(v * 100) / 100).toFixed(2).replace(".", ",") + " s"; }
+    if (r.etat === "jouee" && reel) {
+      L.push("Prévue à " + sec(reel.attendu) + " · jouée à " + sec(reel.attendu + reel.ecartMs / 1000) + " (depuis le début du morceau, à cette vitesse)");
+    }
+    SC.detail(r, dernier.run.mode).forEach(function (l) { L.push(l); });
+    partition.montreBulle(ev.i, laMesure(ev.mesure, true) + (ev.etiquette && dernier.run.mode === 2 ? " · " + ev.etiquette : "") + " · " +
+      (r.etat !== "jouee" ? "oubliée" : r.classe === "parfait" ? "parfait" : r.classe === "bon" ? "bien" : r.sens === "avance" ? "trop tôt" : "trop tard"), L);
+  }
+
+  // ------------------------------------------------------------------
+  // 8. Robot d'essai (tests automatiques) : envoie des frappes avec des écarts connus
+  // ------------------------------------------------------------------
+  /**
+   * o : { ecart(ev, k) → ms ou null (pas de frappe), note(ev, k) → { nom, pc, etiquette } (mode solfège),
+   *       tenue(ev, k) → part de la durée écrite (défaut 0,9), enTrop : [positions en noires] }
+   * Les frappes passent par le même chemin que celles du clavier (surAppui / surRelache), avec leur heure exacte.
+   */
+  function planifieRobot(a, b) {
+    var o = J.robot, maintenant = horloge.maintenant();
+    function plus(fn, t, avance) { minuteriesRobot.push(root.setTimeout(fn, Math.max(0, (t - maintenant) * 1000 - avance))); }
+    J.notes.forEach(function (ev, k) {
+      if (ev.mesure < a || ev.mesure > b) return;
+      var ecart = o.ecart ? o.ecart(ev, k) : 0;
+      if (ecart == null) return;
+      var tF = moteur.tDe(ev.s) + latS() + ecart / 1000;
+      if (J.juge && J.juge.etatDe(k).etat !== "attente") return;                       // déjà jouée (nouveau plan après un changement de vitesse)
+      if (tF < maintenant - 0.01) return;
+      var note = J.mode === 2 ? (o.note ? o.note(ev, k) : { nom: ev.nom, pc: ev.pc, etiquette: ev.etiquette }) : null;
+      var tR = tF + (o.tenue ? o.tenue(ev, k) : 0.9) * ev.ds / moteur.facteur();
+      plus(function () { surAppui({ cle: "r:" + k, t: tF, note: note, source: "robot" }); }, tF, 25);
+      plus(function () { surRelache({ cle: "r:" + k, t: tR }); }, tR, 5);
+    });
+    (o.enTrop || []).forEach(function (q, n) {
+      var m = E.ex.mesureDe(q);
+      if (m < a || m > b) return;
+      var tF = moteur.tDe(E.ex.carte.sDe(q)) + latS();
+      if (tF < maintenant - 0.01) return;
+      plus(function () { surAppui({ cle: "x:" + n, t: tF, note: J.mode === 2 ? RT.entrees.noteNaturelle(0) : null, source: "robot" }); }, tF, 25);
+      plus(function () { surRelache({ cle: "x:" + n, t: tF + 0.05 }); }, tF + 0.05, 5);
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // 9. Branchements
+  // ------------------------------------------------------------------
+  function branche() {
+    $("rtOngletLivre").addEventListener("click", function () { onglet(false); });
+    $("rtOngletMes").addEventListener("click", function () { onglet(true); });
+    $("rtFichier").addEventListener("change", function () { var f = this.files && this.files[0]; this.value = ""; importe(f); });
+    var depot = $("rtDepot");
+    root.addEventListener("dragover", function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0) { e.preventDefault(); depot.classList.add("rt-survol"); } });
+    root.addEventListener("dragleave", function (e) { if (!e.relatedTarget) depot.classList.remove("rt-survol"); });
+    root.addEventListener("drop", function (e) {
+      depot.classList.remove("rt-survol");
+      if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+      e.preventDefault(); onglet(true); importe(e.dataTransfer.files[0]);
+    });
+
+    $("rtPartie").addEventListener("change", function () { E.partie = +this.value; E.selection = null; E.modeVoulu = E.mode; E.bpmVoulu = E.bpm; construitEx(); sauvePrefs(); });
+    $("rtVoix").addEventListener("change", function () {
+      var v = this.value;
+      E.selection = v === "tout" ? { type: "tout" } : v.charAt(0) === "p" ? { type: "portee", n: +v.slice(2) } : { type: "voix", id: v.slice(2) };
+      E.modeVoulu = E.mode; E.bpmVoulu = E.bpm; construitEx(); sauvePrefs();
+    });
+    $("rtMode").addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b || b.disabled) return;
+      regleMode(+b.getAttribute("data-v")); sauvePrefs();
+    });
+    $("rtNiveau").addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b || b.disabled) return;
+      reglages.niveau = b.getAttribute("data-v"); magasin.enregistreReglages(reglages); majMode();
+    });
+    $("rtBpm").addEventListener("change", function () { regleBpm(this.value); });
+    $("rtMoins").addEventListener("click", function () { regleBpm(E.bpm - (E.bpm > 100 ? 4 : 2)); });
+    $("rtPlus").addEventListener("click", function () { regleBpm(E.bpm + (E.bpm >= 100 ? 4 : 2)); });
+    $("rtPcts").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b && E.ex) regleBpm(E.ex.bpmDepart * (+b.getAttribute("data-p")) / 100); });
+    $("rtDe").addEventListener("change", function () { reglePlage(+this.value, Math.max(+this.value, E.a)); });
+    $("rtA").addEventListener("change", function () { reglePlage(Math.min(E.de, +this.value), +this.value); });
+    $("rtTout").addEventListener("click", function () { reglePlage(0, E.ex.mesures.length - 1); });
+
+    $("rtCommencer").addEventListener("click", function () { if (E.etat === "jeu" || E.etat === "pause") arrete(); else commence(); });
+    $("rtPause").addEventListener("click", function () { if (E.etat === "pause") reprend(); else pause(); });
+    $("rtRecommencer").addEventListener("click", function () { commence(J ? J.plages : dernier ? dernier.run.plages : null); });
+    $("rtEcouter").addEventListener("click", function () { if (E.etat === "ecoute") arrete(); else commence(null, true); });
+
+    $("rtAffichage").addEventListener("change", function () { reglages.affichage = this.value; magasin.enregistreReglages(reglages); dessinePartition(); });
+    function zoome(d) {
+      var z = borne(Math.round((partition.zoom() + d) * 100) / 100, 0.45, 1.8);
+      reglages.zoom = z; magasin.enregistreReglages(reglages); partition.redessine(z);
+    }
+    $("rtZoomMoins").addEventListener("click", function () { zoome(-0.1); });
+    $("rtZoomPlus").addEventListener("click", function () { zoome(0.1); });
+
+    $("rtRejouerDifficiles").addEventListener("click", function () { if (dernier) commence(groupes(dernier.res.synthese.difficiles.map(function (m) { return m.mesure; }))); });
+    $("rtRejouerTout").addEventListener("click", function () { commence(dernier ? dernier.run.plages : null); });
+    $("rtVoirPartition").addEventListener("click", function () { $("rtCadre").scrollIntoView({ behavior: "smooth", block: "center" }); });
+
+    // réglages
+    $("rtLatence").value = reglages.latenceMs; $("rtExiger").checked = !!reglages.exigerAlterations; $("rtDurees").checked = !!reglages.jugerDurees;
+    $("rtMetronome").checked = !!reglages.metronome; $("rtSonFrappes").checked = !!reglages.sonFrappes; $("rtVolume").value = Math.round(reglages.volume * 100);
+    $("rtLatence").addEventListener("change", function () { reglages.latenceMs = borne(Math.round(+this.value) || 0, -150, 500); this.value = reglages.latenceMs; magasin.enregistreReglages(reglages); });
+    [["rtExiger", "exigerAlterations"], ["rtDurees", "jugerDurees"], ["rtMetronome", "metronome"], ["rtSonFrappes", "sonFrappes"]].forEach(function (p) {
+      $(p[0]).addEventListener("change", function () { reglages[p[1]] = this.checked; magasin.enregistreReglages(reglages); });
+    });
+    $("rtVolume").addEventListener("input", function () { reglages.volume = borne(+this.value / 100, 0, 1); sons.regleVolume(reglages.volume); magasin.enregistreReglages(reglages); });
+    $("rtCalibrer").addEventListener("click", calibre);
+
+    // frappes : clavier + boutons
+    entrees.brancheClavier(root);
+    entrees.pave($("rtFrappe"), "frappe", null);
+    entrees.pave($("rtCalibFrappe"), "calibrage", null);
+    RT.entrees.libellesTouches().then(function (l) {
+      libelles = l;
+      $("rtAideBlanches").textContent = RT.entrees.TOUCHE_DE_BLANCHE.map(function (c) { return l[c]; }).join(" ");
+      $("rtAideNoires").textContent = ["KeyW", "KeyE", "KeyT", "KeyY", "KeyU"].map(function (c) { return l[c]; }).join(" ");
+      if (E.ex) majClavier();
+    });
+
+    // onglet caché : pause ; fenêtre redimensionnée : nouveau dessin
+    doc.addEventListener("visibilitychange", function () { if (doc.hidden) { if (E.etat === "jeu") pause(); else if (E.etat === "ecoute" || E.etat === "calibrage") arrete(); } });
+    var attente = 0;
+    root.addEventListener("resize", function () {
+      root.clearTimeout(attente);
+      attente = root.setTimeout(function () {
+        if (!partition.largeurChangee()) return;
+        partition.redessine(reglages.zoom || RT.partition.zoomPour($("rtPartition").clientWidth || 800));
+        if (dernier) dessineEcarts(dernier);
+      }, 300);
+    });
+  }
+
+  function demarre() {
+    branche();
+    dessineListes();
+    var params = null, voulu = null, mode = 0;
+    try { params = new root.URLSearchParams(root.location.search); voulu = params.get("exo"); mode = +params.get("mode") || 0; } catch (e) { /* vieux navigateur */ }
+    var der = magasin.prefs("_dernier").id, livre = magasin.livre();
+    if (!(voulu && ouvre(voulu, { mode: mode })) && !(der && ouvre(der)) && livre.length) ouvre(livre.slice().sort(function (a, b) { return a.num - b.num; })[0].id);
+    if (E.fiche && E.fiche.type === "import") onglet(true);
+    if (/^#mes-partitions/.test(root.location.hash || "")) { onglet(true); $("rtChoix").scrollIntoView({ block: "start" }); }
+  }
+
+  // accès pour les essais automatiques (et pour le dépannage dans la console)
+  RT.app = {
+    ouvre: ouvre, commence: commence, pause: pause, reprend: reprend, arrete: arrete, calibre: calibre, importeOctets: importeOctets,
+    regleBpm: regleBpm, reglePlage: reglePlage,
+    regleMode: regleMode,
+    regleNiveau: function (n) { if (SC.NIVEAUX[n]) { reglages.niveau = n; majMode(); } },
+    regleReglage: function (k, v) { reglages[k] = v; },
+    robot: function (o) { robotAttente = o || {}; },
+    robotCalibrage: function (fn) { robotCalibrage = fn; },
+    etat: function () {
+      return { etat: E.etat, id: E.fiche ? E.fiche.id : null, mode: E.mode, bpm: E.bpm, de: E.de, a: E.a, vue: E.vue, partie: E.partie, selection: E.selection,
+               notes: E.ex ? E.ex.evenements.length : 0, mesures: E.ex ? E.ex.mesures.length : 0, aHauteurs: E.ex ? E.ex.aHauteurs : false,
+               facteur: J ? J.facteur : null, plage: J && J.courant ? [J.courant.a, J.courant.b] : null, mPause: J ? J.mPause : null,
+               sons: sons.etat(), retardMax: moteur.retardMax(), partition: partition.etat(), refusDessin: E.refusDessin || [], ligne: !!E.xmlLigne };
+    },
+    resultats: function () { return dernier ? { synthese: dernier.res.synthese, notes: dernier.res.notes, enTrop: dernier.res.enTrop, complet: dernier.run.complet, record: dernier.record } : null; },
+    calibrage: function () { return dernierCalibrage; },
+    exercice: function () { return E.ex; },
+    _interne: { moteur: moteur, sons: sons, partition: partition, entrees: entrees, magasin: magasin, juge: function () { return J ? J.juge : null; }, essai: function () { return J; } }
+  };
+
+  if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", demarre); else demarre();
+})(typeof window !== "undefined" ? window : globalThis);

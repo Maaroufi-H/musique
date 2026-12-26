@@ -1,0 +1,452 @@
+/* ==========================================================================
+   Rhythm Trainer — rt-partition.js  (6/8 : la partition à l'écran)
+   Dessin par OpenSheetMusicDisplay (déjà présent sur le site), puis :
+   - correspondance entre chaque attaque de l'exercice et la note dessinée ;
+   - note en cours surlignée, tête de lecture qui avance ;
+   - couleurs des résultats sur les notes, croix des frappes en trop,
+     mesures difficiles teintées, détail au clic sur une note.
+   OSMD ne reçoit jamais qu'UNE partie (voir RT.xml.partieSeule) : la portée
+   n° p de la partie est donc la portée n° p du dessin.
+   ========================================================================== */
+(function (root) {
+  "use strict";
+  var RT = root.RT = root.RT || {};
+
+  // ------------------------------------------------------------------
+  // Petites fonctions sans écran (testées dans node)
+  // ------------------------------------------------------------------
+  /** clé d'une note dessinée : portée | mesure | place dans la mesure (en noires) | voix */
+  function cle(portee, mesure, pos, voix) { return portee + "|" + mesure + "|" + (Math.round(pos * 10000) / 10000).toFixed(4) + "|" + voix; }
+
+  /** repères [{ q, x }] triés par q → abscisse de la position q (interpolation ; bornée aux extrémités) */
+  function xA(reperes, q) {
+    var n = reperes.length;
+    if (!n) return 0;
+    if (q <= reperes[0].q) return reperes[0].x;
+    for (var k = 1; k < n; k++) {
+      if (q <= reperes[k].q) {
+        var a = reperes[k - 1], b = reperes[k];
+        return b.q - a.q > 1e-9 ? a.x + (b.x - a.x) * (q - a.q) / (b.q - a.q) : b.x;
+      }
+    }
+    return reperes[n - 1].x;
+  }
+  /** range des repères : triés, un seul par position, abscisses jamais décroissantes */
+  function rangeReperes(liste) {
+    var tri = liste.slice().sort(function (a, b) { return a.q - b.q || a.x - b.x; }), sortie = [];
+    tri.forEach(function (r) {
+      var d = sortie[sortie.length - 1];
+      if (d && Math.abs(d.q - r.q) < 1e-6) return;
+      if (d && r.x < d.x) r = { q: r.q, x: d.x };
+      sortie.push(r);
+    });
+    return sortie;
+  }
+  /** taille de dessin conseillée pour une largeur d'écran (px) */
+  function zoomPour(largeur) { return largeur >= 1000 ? 1 : largeur >= 700 ? 0.9 : largeur >= 480 ? 0.8 : 0.68; }
+
+  var ETATS = ["parfait", "bon", "rate", "oubli", "fausse", "alteration", "modele"];
+
+  // ------------------------------------------------------------------
+  // La vue
+  // ------------------------------------------------------------------
+  /**
+   * hote : élément qui recevra le dessin (position: relative)
+   * opts : { surClic({ type: 'note', i } | { type: 'mesure', m }) }
+   */
+  function cree(hote, opts) {
+    opts = opts || {};
+    var doc = hote.ownerDocument;
+    var zone = doc.createElement("div"); zone.className = "rt-osmd";
+    var couche = doc.createElement("div"); couche.className = "rt-couche";
+    var bande = doc.createElement("div"); bande.className = "rt-bande"; bande.hidden = true;
+    var tete = doc.createElement("div"); tete.className = "rt-tete-lecture"; tete.hidden = true;
+    var bulle = doc.createElement("div"); bulle.className = "rt-bulle"; bulle.hidden = true;
+    hote.textContent = ""; hote.appendChild(zone); hote.appendChild(couche);
+    couche.appendChild(bande); couche.appendChild(tete); hote.appendChild(bulle);
+
+    var osmd = null, ex = null, uneLigne = false, zoom = 1, pret = false;
+    var elements = [], positions = [], boites = [], reperes = [];
+    var etats = {}, marques = [], teintes = {}, plageAB = null, durees = {};
+    var elVersNote = null, courante = -1, rangeeVue = null, largeurDessin = 0;
+
+    function cadre() { return hote.parentNode; }              // l'élément qui défile
+
+    function options(xml) {
+      return { autoResize: false, backend: "svg", drawTitle: false, drawSubtitle: false, drawComposer: false, drawLyricist: false,
+               drawPartNames: false, drawPartAbbreviations: false, drawMeasureNumbers: true, drawMetronomeMarks: true,
+               disableCursor: true, autoGenerateMultipleRestMeasuresFromRestMeasures: false,
+               autoBeam: !/<beam[\s>]/.test(xml),                // partition sans ligatures écrites : OSMD les pose
+               drawingParameters: "default" };
+    }
+
+    /**
+     * Dessine la partition. xml : MusicXML d'UNE partie ; exercice : résultat de RT.modele.construit ;
+     * o : { uneLigne : le XML est la vue « rythme sur une ligne », zoom }
+     * → Promise<{ notes, trouvees }>
+     */
+    function affiche(xml, exercice, o) {
+      o = o || {};
+      ex = exercice; uneLigne = !!o.uneLigne; zoom = o.zoom > 0 ? o.zoom : zoomPour(hote.clientWidth || 800);
+      etats = {}; marques = []; teintes = {}; durees = {}; plageAB = null; pret = false; courante = -1; rangeeVue = null;
+      fermeBulle(); bande.hidden = true; tete.hidden = true; videCouche();
+      var O = root.opensheetmusicdisplay;
+      if (!O || !O.OpenSheetMusicDisplay) return Promise.reject(new Error("Le dessin de partition n'a pas pu être chargé."));
+      try {
+        if (!osmd) osmd = new O.OpenSheetMusicDisplay(zone, options(xml)); else osmd.setOptions(options(xml));
+      } catch (e) { osmd = null; zone.textContent = ""; return Promise.reject(e); }
+      return Promise.resolve().then(function () { return osmd.load(xml); }).then(function () {
+        dessine();
+        var trouvees = 0;
+        positions.forEach(function (p) { if (p) trouvees++; });
+        return { notes: ex.evenements.length, trouvees: trouvees };
+      }).catch(function (e) {                                 // lecture ou dessin impossible : on repart d'un outil neuf
+        osmd = null; zone.textContent = ""; pret = false; elements = []; positions = []; boites = []; reperes = []; elVersNote = new Map();
+        throw e;
+      });
+    }
+
+    function dessine() {
+      osmd.zoom = zoom;
+      osmd.render();
+      largeurDessin = hote.clientWidth;
+      releve(); pret = true;
+      reapplique();
+    }
+
+    /** relève, après chaque dessin : notes dessinées de chaque attaque, rectangles des mesures, repères de la tête de lecture */
+    function releve() {
+      elements = []; positions = []; boites = []; reperes = []; elVersNote = new Map();
+      var gs = osmd.GraphicSheet, ml = gs && gs.MeasureList;
+      if (!ml) return;
+      var rh = hote.getBoundingClientRect(), svgs = zone.querySelectorAll("svg"), u = 10 * osmd.zoom;
+      if (!svgs.length) return;
+      var index = new Map(), parMesure = [], decalages = [];
+
+      // 1. rectangles des mesures + notes dessinées
+      for (var m = 0; m < ml.length; m++) {
+        var rangee = ml[m] || [], premier = null, dernier = null, rep = [];
+        for (var s = 0; s < rangee.length; s++) {
+          var gm = rangee[s];
+          if (!gm) continue;
+          if (!premier) premier = gm; dernier = gm;
+          var ses = gm.staffEntries || [];
+          for (var a = 0; a < ses.length; a++) {
+            var se = ses[a], q;
+            try { q = se.relInMeasureTimestamp.RealValue * 4; } catch (e1) { continue; }
+            try { rep.push({ q: q, xu: se.PositionAndShape.AbsolutePosition.x }); } catch (e2) { /* pas de position */ }
+            var gves = se.graphicalVoiceEntries || [];
+            for (var b = 0; b < gves.length; b++) {
+              var gns = gves[b].notes || [];
+              for (var c = 0; c < gns.length; c++) {
+                var gn = gns[c], sn = gn.sourceNote;
+                if (!sn || (sn.isRest && sn.isRest()) || sn.IsGraceNote) continue;      // (les petites notes « cue » sont déjà écartées par le lecteur)
+                var v = "1";
+                try { v = String(sn.ParentVoiceEntry.ParentVoice.VoiceId); } catch (e3) { /* voix inconnue */ }
+                var k = cle(s, m, q, v);
+                if (!index.has(k)) index.set(k, []);
+                index.get(k).push(gn);
+                var k2 = cle(s, m, q, "*");                   // secours : même portée, même place, n'importe quelle voix
+                if (!index.has(k2)) index.set(k2, []);
+                index.get(k2).push(gn);
+              }
+            }
+          }
+        }
+        parMesure[m] = rep;
+        if (!premier) { boites[m] = null; continue; }
+        try {
+          var page = 0;
+          try { page = premier.ParentMusicSystem.Parent.PageNumber - 1; } catch (e4) { page = 0; }
+          var sv = svgs[page] || svgs[0], rs = sv.getBoundingClientRect(), ps = premier.PositionAndShape;
+          var ys = ps.AbsolutePosition.y, yb;
+          try { ys = premier.ParentStaffLine.PositionAndShape.AbsolutePosition.y; } catch (e5) { /* garde ys */ }
+          yb = ys;
+          try { yb = dernier.ParentStaffLine.PositionAndShape.AbsolutePosition.y; } catch (e6) { /* une seule portée */ }
+          boites[m] = { m: m, x: rs.left - rh.left + ps.AbsolutePosition.x * u, y: rs.top - rh.top + (ys - 3.5) * u,
+                        w: ps.Size.width * u, h: (11 + Math.max(0, yb - ys)) * u, ox: rs.left - rh.left, oy: rs.top - rh.top };
+        } catch (e7) { boites[m] = null; }
+      }
+
+      // 2. attaques de l'exercice → notes dessinées
+      function cherche(src) {
+        var portee = uneLigne ? 0 : src.portee - 1, voix = uneLigne ? "1" : src.voix;
+        return index.get(cle(portee, src.m, src.pos, voix)) || index.get(cle(portee, src.m, src.pos, "*")) || null;
+      }
+      var sansElement = [];
+      ex.evenements.forEach(function (ev, i) {
+        var liste = [], vus = [];
+        ev.sources.forEach(function (src) {
+          var g = cherche(src);
+          if (!g) return;
+          g.forEach(function (gn) {
+            var el = null;
+            try { el = gn.getSVGGElement && gn.getSVGGElement(); } catch (e) { el = null; }
+            if (el && vus.indexOf(el) < 0) { vus.push(el); liste.push({ el: el, suite: src.suite }); }
+            else if (!el && !src.suite && sansElement[i] == null) {      // dessinée, mais pas d'élément à colorier (tablature)
+              var yu = null;
+              try { yu = gn.PositionAndShape.AbsolutePosition.y; } catch (e2) { yu = null; }
+              sansElement[i] = { src: src, yu: yu };
+            }
+          });
+        });
+        liste.sort(function (x, y) { return (x.suite ? 1 : 0) - (y.suite ? 1 : 0); });
+        elements[i] = liste.map(function (x) { return x.el; });
+        elements[i].forEach(function (el) { if (!elVersNote.has(el)) elVersNote.set(el, i); });
+        positions[i] = null;
+        if (liste.length) {
+          try {
+            var tetes = liste[0].el.querySelector(".vf-notehead") || liste[0].el, r = tetes.getBoundingClientRect();
+            if (r.width > 0) positions[i] = { x: r.left - rh.left, y: r.top - rh.top, w: r.width, h: r.height };
+          } catch (e) { positions[i] = null; }
+        }
+        var src0 = ev.sources[0], bo = boites[ev.mesure];
+        if (positions[i] && bo && src0) {
+          var rr = (parMesure[ev.mesure] || []).filter(function (x) { return Math.abs(x.q - src0.pos) < 1e-4; })[0];
+          if (rr) decalages.push(positions[i].x + positions[i].w / 2 - (bo.ox + rr.xu * u));
+        }
+      });
+
+      // 3. repères de la tête de lecture : place (en noires dans la mesure) → abscisse du centre des têtes de notes
+      var dec = RT.score && RT.score.mediane ? RT.score.mediane(decalages) : 0;
+      for (m = 0; m < ml.length; m++) {
+        var bx = boites[m];
+        if (!bx) { reperes[m] = []; continue; }
+        var dq = ex.mesures[m] ? ex.mesures[m].dq : 0;
+        var l = (parMesure[m] || []).map(function (x) { return { q: x.q, x: bx.ox + x.xu * u + dec }; })
+          .filter(function (x) { return x.x >= bx.x - 2 && x.x <= bx.x + bx.w + 2; });
+        l.push({ q: dq > 0 ? dq : 1e9, x: bx.x + bx.w });
+        reperes[m] = rangeReperes(l);
+      }
+
+      // 4. attaques dessinées sans élément à colorier : une pastille de couleur sera posée à leur place
+      sansElement.forEach(function (se, i) {
+        if (!se || positions[i]) return;
+        var b = boites[se.src.m];
+        if (!b || !(reperes[se.src.m] || []).length) return;
+        var x = xA(reperes[se.src.m], se.src.pos), y = se.yu != null && isFinite(se.yu) ? b.oy + se.yu * u : b.y + b.h / 2;
+        positions[i] = { x: x - 6, y: Math.max(b.y, Math.min(b.y + b.h, y)) - 6, w: 12, h: 12, point: true };
+      });
+    }
+
+    // ---------------------------------------------------------------- couleurs et marques
+    function classeDe(el, etat) {
+      ETATS.forEach(function (e) { el.classList.remove("rt-n-" + e); });
+      if (etat) el.classList.add("rt-n-" + etat);
+    }
+    /** couleur d'une attaque : 'parfait' | 'bon' | 'rate' | 'oubli' | 'fausse' | 'alteration' | 'modele' | null */
+    function colore(i, etat) {
+      if (etat) etats[i] = etat; else delete etats[i];
+      (elements[i] || []).forEach(function (el) { classeDe(el, etat); });
+      posePoint(i);
+    }
+    /** note sans élément à colorier (tablature) : une pastille de la couleur du résultat */
+    function posePoint(i) {
+      var p = positions[i];
+      if (!p || !p.point) return;
+      var vieux = couche.querySelector('.rt-point[data-i="' + i + '"]');
+      if (vieux) vieux.remove();
+      if (!etats[i]) return;
+      var d = doc.createElement("div");
+      d.className = "rt-point rt-n-" + etats[i]; d.dataset.i = i;
+      d.style.left = (p.x + p.w / 2) + "px"; d.style.top = (p.y + p.h / 2) + "px";
+      couche.appendChild(d);
+    }
+    /** petit trait sous la note : durée trop courte ('courte') ou trop longue ('longue') */
+    function marqueDuree(i, sorte) {
+      if (sorte) durees[i] = sorte; else delete durees[i];
+      poseDuree(i);
+    }
+    function poseDuree(i) {
+      var vieux = couche.querySelector('.rt-duree[data-i="' + i + '"]');
+      if (vieux) vieux.remove();
+      var p = positions[i], sorte = durees[i];
+      if (!p || !sorte) return;
+      var d = doc.createElement("div");
+      d.className = "rt-duree rt-duree-" + sorte; d.dataset.i = i; d.textContent = sorte === "courte" ? "court" : "long";
+      d.style.left = (p.x + p.w / 2) + "px"; d.style.top = ((boites[ex.evenements[i].mesure] || { y: p.y, h: 0 }).y + (boites[ex.evenements[i].mesure] || { h: 40 }).h - 4) + "px";
+      couche.appendChild(d);
+    }
+
+    /** croix d'une frappe en trop, à la position q (en noires depuis le début de la partition) */
+    function marqueTrop(q) {
+      marques.push(q);
+      poseMarque(q);
+    }
+    function lieu(q) {                                        // position → { m, x, boite }
+      if (!ex) return null;
+      var m = ex.mesureDe(q), b = boites[m];
+      if (!b) return null;
+      return { m: m, boite: b, x: xA(reperes[m] || [], q - ex.mesures[m].q) };
+    }
+    function poseMarque(q) {
+      var l = lieu(q);
+      if (!l) return;
+      var d = doc.createElement("div");
+      d.className = "rt-trop"; d.textContent = "×"; d.title = "Frappe en trop";
+      d.style.left = l.x + "px"; d.style.top = (l.boite.y + 2) + "px";
+      couche.appendChild(d);
+    }
+    /** teinte d'une mesure : 'difficile' | null */
+    function teinte(m, sorte) {
+      if (sorte) teintes[m] = sorte; else delete teintes[m];
+      poseTeintes();
+    }
+    /** mesures travaillées : celles en dehors de [a, b] sont voilées ; plage(null) = tout */
+    function plage(a, b) { plages(a == null ? null : [[a, b]]); }
+    /** plusieurs groupes de mesures travaillées : [[a, b], …] ; les autres mesures sont voilées */
+    function plages(liste) {
+      var tout = !liste || !liste.length || !ex || liste.some(function (p) { return p[0] <= 0 && p[1] >= ex.mesures.length - 1; });
+      plageAB = tout ? null : liste.map(function (p) { return [p[0], p[1]]; });
+      poseTeintes();
+    }
+    function horsPlage(m) { return !!plageAB && !plageAB.some(function (p) { return m >= p[0] && m <= p[1]; }); }
+    function poseTeintes() {
+      couche.querySelectorAll(".rt-mes").forEach(function (e) { e.remove(); });
+      boites.forEach(function (b, m) {
+        if (!b) return;
+        var c = [];
+        if (teintes[m]) c.push("rt-mes-" + teintes[m]);
+        if (horsPlage(m)) c.push("rt-mes-hors");
+        if (!c.length) return;
+        var d = doc.createElement("div");
+        d.className = "rt-mes " + c.join(" ");
+        d.style.cssText = "left:" + b.x + "px;top:" + b.y + "px;width:" + b.w + "px;height:" + b.h + "px";
+        couche.insertBefore(d, couche.firstChild);
+      });
+    }
+    function videCouche() {
+      couche.querySelectorAll(".rt-mes, .rt-trop, .rt-duree, .rt-point").forEach(function (e) { e.remove(); });
+    }
+    /** après un nouveau dessin : on remet couleurs, croix et teintes */
+    function reapplique() {
+      videCouche();
+      Object.keys(etats).forEach(function (i) { (elements[i] || []).forEach(function (el) { classeDe(el, etats[i]); }); posePoint(+i); });
+      Object.keys(durees).forEach(function (i) { poseDuree(+i); });
+      marques.forEach(poseMarque);
+      poseTeintes();
+      if (courante >= 0) surligne(courante); else bande.hidden = true;
+      tete.hidden = true;
+    }
+    /** efface les résultats (couleurs, croix, teintes) ; garde la plage choisie */
+    function efface() {
+      Object.keys(etats).forEach(function (i) { (elements[i] || []).forEach(function (el) { classeDe(el, null); }); });
+      etats = {}; marques = []; teintes = {}; durees = {};
+      videCouche(); poseTeintes(); fermeBulle();
+    }
+    /** efface les résultats à partir de la position q (reprise après une pause) */
+    function effaceDepuis(q) {
+      if (!ex) return;
+      ex.evenements.forEach(function (ev, i) { if (ev.q >= q - 1e-9) { colore(i, null); if (durees[i]) marqueDuree(i, null); } });
+      marques = marques.filter(function (x) { return x < q - 1e-9; });
+      couche.querySelectorAll(".rt-trop").forEach(function (e) { e.remove(); });
+      marques.forEach(poseMarque);
+    }
+
+    // ---------------------------------------------------------------- note en cours, tête de lecture
+    /** surligne l'attaque n° i (−1 : rien) et fait défiler la partition si elle change de ligne */
+    function surligne(i, sansDefiler) {
+      courante = i;
+      var p = i >= 0 ? positions[i] : null, b = i >= 0 && ex ? boites[ex.evenements[i].mesure] : null;
+      if (!p || !b) { bande.hidden = true; return; }
+      bande.hidden = false;
+      bande.style.cssText = "left:" + (p.x - 4) + "px;top:" + b.y + "px;width:" + (p.w + 8) + "px;height:" + b.h + "px";
+      if (!sansDefiler) montre(b);
+    }
+    /** tête de lecture à la position q (en noires depuis le début) ; q = null : cachée */
+    function lecture(q) {
+      if (q == null || !pret) { tete.hidden = true; return; }
+      var l = lieu(Math.max(0, q));
+      if (!l) { tete.hidden = true; return; }
+      tete.hidden = false;
+      tete.style.transform = "translate(" + l.x + "px," + l.boite.y + "px)";
+      tete.style.height = l.boite.h + "px";
+      montre(l.boite);
+    }
+    /** garde visible la ligne de la mesure dont le rectangle est b */
+    function montre(b) {
+      var c = cadre();
+      if (!c || rangeeVue === b.y) return;
+      rangeeVue = b.y;
+      if (c.scrollHeight <= c.clientHeight + 2) return;      // tout tient : rien à faire défiler
+      var haut = hote.offsetTop + b.y - 10, bas = haut + b.h + 20;
+      if (haut < c.scrollTop || bas > c.scrollTop + c.clientHeight - 0.25 * b.h) {
+        try { c.scrollTo({ top: Math.max(0, haut), behavior: "smooth" }); } catch (e) { c.scrollTop = Math.max(0, haut); }
+      }
+    }
+    /** amène la mesure m en vue (avant de commencer) */
+    function vaMesure(m) { var b = boites[m]; rangeeVue = null; if (b) montre(b); }
+
+    // ---------------------------------------------------------------- détail au clic
+    function fermeBulle() { bulle.hidden = true; bulle.textContent = ""; }
+    /** petite fiche à côté de l'attaque n° i : titre + lignes */
+    function montreBulle(i, titre, lignes) {
+      var p = positions[i], b = ex ? boites[ex.evenements[i].mesure] : null;
+      if (!p || !b) return false;
+      bulle.textContent = "";
+      var t = doc.createElement("b"); t.textContent = titre; bulle.appendChild(t);
+      lignes.forEach(function (l) { var d = doc.createElement("div"); d.textContent = l; bulle.appendChild(d); });
+      var f = doc.createElement("button"); f.type = "button"; f.className = "rt-bulle-ferme"; f.textContent = "×"; f.setAttribute("aria-label", "Fermer");
+      f.addEventListener("click", function (e) { e.stopPropagation(); fermeBulle(); });
+      bulle.appendChild(f);
+      bulle.hidden = false;
+      var L = hote.clientWidth, w = Math.min(300, L - 16);
+      bulle.style.width = w + "px";
+      bulle.style.left = Math.max(8, Math.min(L - w - 8, p.x - 20)) + "px";
+      bulle.style.top = (b.y + b.h + 2) + "px";
+      return true;
+    }
+
+    function mesureSous(x, y) {
+      var meilleur = null, d = Infinity;
+      boites.forEach(function (b) {
+        if (!b || x < b.x || x > b.x + b.w) return;
+        var e = Math.abs(y - (b.y + b.h / 2));
+        if (e < d) { d = e; meilleur = b; }
+      });
+      return meilleur && d < meilleur.h ? meilleur : null;
+    }
+    function surClicHote(e) {
+      if (!pret || !ex || bulle.contains(e.target)) return;
+      var n = e.target, i = -1;
+      while (n && n !== hote) { if (elVersNote && elVersNote.has(n)) { i = elVersNote.get(n); break; } n = n.parentNode; }
+      var rh = hote.getBoundingClientRect(), x = e.clientX - rh.left, y = e.clientY - rh.top, b = mesureSous(x, y);
+      if (i < 0 && b) {                                       // pas pile sur une note : la plus proche dans la mesure, à 18 px près
+        var d = 18;
+        ex.evenements.forEach(function (ev, k) {
+          var p = positions[k];
+          if (ev.mesure !== b.m || !p) return;
+          var e2 = Math.abs(x - (p.x + p.w / 2));
+          if (e2 < d) { d = e2; i = k; }
+        });
+      }
+      if (!opts.surClic) return;
+      if (i >= 0) opts.surClic({ type: "note", i: i });
+      else if (b) opts.surClic({ type: "mesure", m: b.m });
+      else opts.surClic({ type: "vide" });
+    }
+    hote.addEventListener("click", surClicHote);
+
+    /** nouveau dessin (changement de taille de la fenêtre ou du zoom) */
+    function redessine(nouveauZoom) {
+      if (!osmd || !pret) return;
+      if (nouveauZoom > 0) zoom = nouveauZoom;
+      fermeBulle();
+      try { dessine(); } catch (e) { /* on garde l'ancien dessin */ }
+    }
+    function largeurChangee() { return pret && Math.abs(hote.clientWidth - largeurDessin) > 4; }
+
+    return { affiche: affiche, redessine: redessine, largeurChangee: largeurChangee, colore: colore, marqueDuree: marqueDuree, marqueTrop: marqueTrop,
+             teinte: teinte, plage: plage, plages: plages, efface: efface, effaceDepuis: effaceDepuis, surligne: surligne, lecture: lecture, vaMesure: vaMesure,
+             montreBulle: montreBulle, fermeBulle: fermeBulle,
+             zoom: function () { return zoom; }, pret: function () { return pret; }, _osmd: function () { return osmd; },
+             /** pour les essais : nombre d'attaques retrouvées sur le dessin, rectangles, repères */
+             etat: function () {
+               var t = 0, pts = 0; positions.forEach(function (p) { if (p) { t++; if (p.point) pts++; } });
+               return { notes: ex ? ex.evenements.length : 0, trouvees: t, pastilles: pts, mesures: boites.filter(Boolean).length, positions: positions, boites: boites, reperes: reperes, etats: etats, marques: marques.slice() };
+             } };
+  }
+
+  RT.partition = { cree: cree, cle: cle, xA: xA, rangeReperes: rangeReperes, zoomPour: zoomPour, ETATS: ETATS };
+  if (typeof module !== "undefined" && module.exports) module.exports = RT.partition;
+})(typeof window !== "undefined" ? window : globalThis);
