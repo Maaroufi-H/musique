@@ -120,11 +120,21 @@
     }
 
     // ---------------------------------------------------------------- réglages
-    var REGLAGES_DEFAUT = { niveau: "normal", latenceMs: 0, exigerAlterations: true, jugerDurees: true, metronome: true, sonFrappes: true,
-                            volume: 0.8, zoom: 0, affichage: "origine" };
+    // calibreLe : jour du dernier réglage du décalage de l'appareil ("" = jamais) ; calibrageVu : l'élève a répondu « plus tard » ;
+    // v : version des réglages gardés (2 depuis le 27/12/2026)
+    var REGLAGES_DEFAUT = { niveau: "normal", latenceMs: 0, exigerAlterations: true, jugerDurees: true, metronome: true, sonFrappes: true, vibration: false,
+                            volume: 0.8, zoom: 0, affichage: "origine", calibreLe: "", calibrageVu: false, v: 2 };
+    /** téléphone ou tablette : le doigt est le pointeur principal */
+    function tactile() { try { return !!(root.matchMedia && root.matchMedia("(pointer: coarse)").matches); } catch (e) { return false; } }
     function reglages() {
       var r = lit("reglages", {}), o = {}, k;
-      for (k in REGLAGES_DEFAUT) o[k] = Object.prototype.hasOwnProperty.call(r || {}, k) ? r[k] : REGLAGES_DEFAUT[k];
+      if (!r || typeof r !== "object") r = {};
+      function garde(c) { return Object.prototype.hasOwnProperty.call(r, c); }
+      for (k in REGLAGES_DEFAUT) o[k] = garde(k) ? r[k] : REGLAGES_DEFAUT[k];
+      // Téléphone, tablette : le son d'une frappe sort avec un retard que la page ne peut pas enlever (sortie audio lente).
+      // Il est donc coupé au départ ; pour des réglages gardés avant la version 2, il est coupé une fois (l'élève peut le remettre).
+      if (tactile() && (!garde("sonFrappes") || !(r.v >= 2))) o.sonFrappes = false;
+      o.v = 2; o.calibreLe = typeof o.calibreLe === "string" ? o.calibreLe : ""; o.calibrageVu = !!o.calibrageVu; o.vibration = !!o.vibration;
       if (!RT.score || !RT.score.NIVEAUX[o.niveau]) o.niveau = "normal";
       o.latenceMs = Math.max(-150, Math.min(500, Math.round(+o.latenceMs || 0)));
       return o;
@@ -159,7 +169,7 @@
     function effaceScores(id) { efface("scores." + id + ".1"); efface("scores." + id + ".2"); }
 
     return { livre: livre, livreParPage: livreParPage, absents: absents, imports: imports, ajouteImport: ajouteImport, xmlDe: xmlDe, supprimeImport: supprimeImport,
-             reglages: reglages, enregistreReglages: enregistreReglages, prefs: prefs, enregistrePrefs: enregistrePrefs,
+             reglages: reglages, enregistreReglages: enregistreReglages, tactile: tactile, prefs: prefs, enregistrePrefs: enregistrePrefs,
              scores: scores, ajouteScore: ajouteScore, effaceScores: effaceScores, provisoire: !!S.provisoire };
   }
 

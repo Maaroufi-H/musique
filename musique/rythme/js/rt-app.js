@@ -30,7 +30,10 @@
   var horloge = RT.moteur.horlogeReelle();
   var sons = RT.moteur.sons();
   var finMoteur = false;
-  var moteur = RT.moteur.cree({ horloge: horloge, surPlan: surPlan, surFin: function () { finMoteur = true; } });
+  // anticipation 0,35 s : chaque son est donné à l'horloge audio un bon tiers de seconde avant d'être entendu ; un téléphone lent, ou une
+  // page occupée un instant, ne peut plus le faire sortir en retard (0,18 s avant le 27/12/2026). Si la page est vraiment ralentie,
+  // le moteur allonge tout seul cette avance, jusqu'à 1 s.
+  var moteur = RT.moteur.cree({ horloge: horloge, surPlan: surPlan, surFin: function () { finMoteur = true; }, anticipation: 0.35, anticipationMax: 1 });
   var partition = RT.partition.cree($("rtPartition"), { surClic: surClicPartition });
   var entrees = RT.entrees.cree({
     horloge: horloge,
@@ -441,8 +444,25 @@
   // ------------------------------------------------------------------
   // 4. État de l'écran
   // ------------------------------------------------------------------
+  /**
+   * Garde l'écran allumé tant qu'on joue, qu'on écoute ou qu'on règle l'appareil : un téléphone qui se met en veille coupe le son
+   * et ralentit la page. Seulement là où le navigateur le permet (page en https) ; sinon rien ne se passe.
+   */
+  var verrouEcran = null;
+  function gardeEcran(oui) {
+    try {
+      if (!oui) { if (verrouEcran) { var v0 = verrouEcran; verrouEcran = null; v0.release().catch(function () { /* déjà rendu */ }); } return; }
+      if (verrouEcran || !root.navigator || !root.navigator.wakeLock || !root.navigator.wakeLock.request) return;
+      root.navigator.wakeLock.request("screen").then(function (v) {
+        if (E.etat === "repos" || verrouEcran) { v.release().catch(function () { /* idem */ }); return; }
+        verrouEcran = v;
+        v.addEventListener("release", function () { if (verrouEcran === v) verrouEcran = null; });
+      }, function () { /* refusé (économie d'énergie…) : sans importance */ });
+    } catch (e) { /* navigateur sans cette fonction */ }
+  }
   function regleEtat(etat) {
     E.etat = etat;
+    gardeEcran(etat !== "repos");
     var actif = etat === "jeu" || etat === "pause" || etat === "ecoute", occupe = actif || etat === "calibrage", notes = !!(E.ex && E.ex.evenements.length);
     $("rt").classList.toggle("rt-joue", etat === "jeu" || etat === "pause");
     doc.body.classList.toggle("rt-en-jeu", etat === "jeu" || etat === "pause");
@@ -457,6 +477,8 @@
     $("rtMode").querySelectorAll("button").forEach(function (b) { b.disabled = occupe || (b.getAttribute("data-v") === "2" && !(E.ex && E.ex.aHauteurs)); });
     $("rtNiveau").querySelectorAll("button").forEach(function (b) { b.disabled = occupe; });
     $("rtCalibrer").textContent = etat === "calibrage" ? "Arrêter" : "Mesurer";
+    $("rtCalibLancer").textContent = etat === "calibrage" ? "■ Arrêter" : dernierCalibrage ? "↺ Refaire la mesure" : "▶ Commencer le réglage";
+    $("rtCalibEcran").classList.toggle("rt-en-mesure", etat === "calibrage");
     $("rtCalibFrappe").hidden = etat !== "calibrage";
   }
 
@@ -492,6 +514,7 @@
     if (etait !== "repos" && E.ex) { partition.plage(E.de, E.a); if (dernier) partition.plages(dernier.run.plages); }
     if (E.etat !== "repos") regleEtat("repos");
     if (!silencieux && etait !== "repos") { dit(etait === "ecoute" ? "Écoute arrêtée." : etait === "calibrage" ? "Mesure arrêtée." : "Exercice arrêté.", ""); dit2(""); }
+    if (etait === "calibrage") { $("rtCalibSuivi").textContent = ""; if (!silencieux) $("rtCalibMsg").textContent = "Mesure arrêtée."; }
     if (E.ex) prepareTemps(nbTemps(E.ex.mesures[E.de] || E.ex.mesures[0]), false);
   }
 
@@ -533,12 +556,26 @@
     if (!ecoute) $("rtTableau").scrollIntoView({ behavior: "smooth", block: "start" });
     sons.regleVolume(reglages.volume);
     var jeton = ++jetonDepart;
-    sons.pret().then(function () {
-      if (jeton !== jetonDepart || !J) return;
-      sons.mesure(); lancePlage(0, pl[0][0]);
+    quandSonPret(function () { return jeton === jetonDepart && !!J; }, function () {
+      lancePlage(0, pl[0][0]);
       if (!raf) raf = root.requestAnimationFrame(boucle);
     });
     return true;
+  }
+  /**
+   * Réveille le son et attend qu'il soit vraiment parti : la première fois, la sortie d'un appareil met parfois 2 à 3 secondes à
+   * démarrer, et un clic programmé avant sortirait n'importe quand. encore() dit si la demande tient toujours ; puis suite(sonParti).
+   */
+  function quandSonPret(encore, suite) {
+    var attente = root.setTimeout(function () { attente = null; if (encore()) dit("Préparation du son…", ""); }, 300);
+    sons.pret().then(function (parti) {
+      var tardif = attente === null;
+      if (!tardif) root.clearTimeout(attente);
+      if (!encore()) return;
+      if (tardif) dit("Prépare-toi…", "");
+      suite(parti);
+      if (!parti && encore()) dit2("Le son n'a pas démarré sur cet appareil : vérifie le volume et la sortie du son. L'exercice continue sans le clic.");
+    });
   }
 
   /** démarre le moteur sur la plage n° k, à partir de la mesure mDepart, après un décompte */
@@ -585,7 +622,8 @@
     if (C) { boucleCalibrage(); return; }
     if (!J || (E.etat !== "jeu" && E.etat !== "ecoute")) return;
     var t = horloge.maintenant(), tv = t - latS(), ex = E.ex, c = J.courant;
-    if (t - dernMesureSon > 0.5) { sons.mesure(); dernMesureSon = t; }
+    moteur.tic();                                             // en plus du minuteur : si l'un des deux est ralenti par le navigateur, l'autre prépare les sons
+    if (t - dernMesureSon > 0.12) { sons.mesure(); dernMesureSon = t; }
     while (J.fileTemps.length && J.fileTemps[0].te <= tv) montreTemps(J.fileTemps.shift());
     if (moteur.etat() === "marche") {
       var s = moteur.sA(tv);
@@ -618,12 +656,13 @@
   }
 
   function surAppui(a) {
-    if (C) { C.frappes.push(a.t); return; }
+    if (C) { C.frappes.push(a.t); if (C.passes >= CAL_ECOUTE) C.comptees++; return; }
     if (E.etat !== "jeu" || !J || !J.juge) return;
     var enMarche = moteur.etat() === "marche", s = enMarche ? moteur.sA(a.t - latS()) : null, c = J.courant;
     if (reglages.sonFrappes) {
       if (J.mode === 2 && a.note) J.arrets[a.cle] = sons.note(null, null, midiPour(a.note, s), 0.28); else sons.tac(null, 0.45);
     }
+    if (reglages.vibration && a.source === "doigt" && root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(12); } catch (e) { /* refusé */ } }
     if (!enMarche || !c) return;
     vitesseDuJuge(a.t - latS());
     if (s < c.sDeb - J.niveau.fenetre / 1000 * moteur.facteurA(a.t - latS())) return;    // pendant le décompte : rien n'est jugé
@@ -652,8 +691,12 @@
     }
   }
   function surCommande(c) {
+    if (!$("rtCalibEcran").hidden) {                          // fenêtre de réglage ouverte : Échap arrête la mesure, sinon ferme ; Entrée ne lance pas l'exercice
+      if (c === "pause") { if (E.etat === "calibrage") arrete(); else { joueApresReglage = false; fermeCalibrage(); } }
+      return;
+    }
     if (c === "pause") { if (E.etat === "jeu") pause(); else if (E.etat === "calibrage") arrete(); }
-    else if (c === "demarrer") { if (E.etat === "repos") commence(); else if (E.etat === "pause") reprend(); }
+    else if (c === "demarrer") { if (E.etat === "repos") veutCommencer(); else if (E.etat === "pause") reprend(); }
   }
 
   function finPlage() {
@@ -682,8 +725,7 @@
     regleEtat("jeu"); dit("Prépare-toi…", ""); jauge(null);
     if (doc.activeElement && doc.activeElement.blur && doc.activeElement !== doc.body) doc.activeElement.blur();
     var jeton = ++jetonDepart;
-    sons.pret().then(function () {
-      if (jeton !== jetonDepart || !J) return;
+    quandSonPret(function () { return jeton === jetonDepart && !!J; }, function () {
       lancePlage(J.iPlage, m);
       if (!raf) raf = root.requestAnimationFrame(boucle);
     });
@@ -700,52 +742,147 @@
     prepareTemps(nbTemps(E.ex.mesures[run.plages[0][0]]), false); jauge(null);
     dernier = { run: run, res: res, enregistre: false };
     regleEtat("repos");
-    montreResultats(dernier);
+    montreResultats(dernier); majDiag();
   }
 
   // ------------------------------------------------------------------
-  // 6. Calibrage de la latence
+  // 6. Réglage du décalage de l'appareil (latence)
+  //    L'élève frappe avec 12 clics : la médiane de ses écarts devient le décalage. Pendant la mesure, RIEN à l'écran ne bat
+  //    la mesure : sur un téléphone l'image arrive avant le son, et c'est le son qu'il faut suivre.
+  //    La toute première fois, « Commencer » ouvre d'abord cette fenêtre (comme le font les applications de rythme).
   // ------------------------------------------------------------------
   var CAL_PERIODE = 0.6, CAL_ECOUTE = 4, CAL_FRAPPES = 12;
+  var dernierCalibrage = null, robotCalibrage = null, joueApresReglage = false;
+  function aujourdHui() { var d = new Date(); function z(v) { return (v < 10 ? "0" : "") + v; } return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); }
+  function jourFr(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? m[3] + "/" + m[2] + "/" + m[1] : ""; }
+
+  /** l'avis « appareil pas réglé » sous les boutons, et la ligne d'état dans les réglages */
+  function majAvisCalib() {
+    $("rtAvisCalib").hidden = !!reglages.calibreLe;
+    $("rtCalibEtat").textContent = reglages.calibreLe ? "Dernier réglage sur cet appareil : le " + jourFr(reglages.calibreLe) + "." : "Pas encore réglé sur cet appareil.";
+  }
+  /** ce que le navigateur dit de sa sortie audio : à lire à voix haute pour un dépannage à distance */
+  function majDiag() {
+    var d = sons.diag(), t;
+    if (d.etat === "absent") t = "Diagnostic du son : pas encore démarré (il démarre au premier « Commencer »).";
+    else if (!d.avance) t = "Diagnostic du son : le son n'a pas encore démarré sur cet appareil (état « " + d.etat + " »).";
+    else t = "Diagnostic du son : retard annoncé par le navigateur " + (d.sortieMs != null ? d.sortieMs + " ms" : d.baseMs != null ? d.baseMs + " ms (valeur de base)" : "inconnu") +
+             " · horloge du son : " + (d.exact ? "lecture directe" : "lecture approchée") + (d.dispersionMs != null ? ", variation " + d.dispersionMs + " ms" : "") +
+             " · plus grand retard de préparation : " + Math.max(0, Math.round(moteur.retardMax() * 1000)) + " ms · appareil " + (magasin.tactile() ? "tactile" : "non tactile") + ".";
+    $("rtDiag").textContent = t;
+  }
+  /** quel bouton de la fenêtre est mis en avant : « commencer le réglage » au départ, « c'est bon » une fois la mesure enregistrée */
+  function boutonsCalibrage(fini) {
+    $("rtCalibLancer").classList.toggle("rt-principal", !fini); $("rtCalibFermer").classList.toggle("rt-principal", !!fini);
+  }
+  function ouvreCalibrage() {
+    if (E.etat !== "repos" && E.etat !== "calibrage") arrete(true);
+    if (E.etat !== "calibrage") { $("rtCalibMsg").textContent = ""; $("rtCalibSuivi").textContent = ""; }
+    $("rtCalibFermer").textContent = reglages.calibreLe ? "Fermer" : "Plus tard";
+    boutonsCalibrage(false);
+    $("rtCalibEcran").hidden = false; doc.body.classList.add("rt-voile-ouvert");
+  }
+  function fermeCalibrage() {
+    if (E.etat === "calibrage") arrete(true);
+    $("rtCalibEcran").hidden = true; doc.body.classList.remove("rt-voile-ouvert");
+    if (!reglages.calibreLe && !reglages.calibrageVu) { reglages.calibrageVu = true; magasin.enregistreReglages(reglages); }    // « plus tard » : on ne redemande pas tout seul
+    majAvisCalib(); majDiag();
+    if (joueApresReglage) { joueApresReglage = false; if (E.etat === "repos") commence(); }
+  }
+  /** « Commencer » demandé par l'élève : la toute première fois, on propose d'abord de régler l'appareil */
+  function veutCommencer() {
+    if (!reglages.calibreLe && !reglages.calibrageVu) { joueApresReglage = true; ouvreCalibrage(); return; }
+    commence();
+  }
   function calibre() {
-    if (E.etat === "calibrage") { arrete(); $("rtCalibMsg").textContent = "Mesure arrêtée."; return; }
+    if (E.etat === "calibrage") { arrete(); return; }
     arrete(true);
-    C = { clics: [], frappes: [], file: [], robot: robotCalibrage };
+    ouvreCalibrage();
+    C = { clics: [], frappes: [], file: [], robot: robotCalibrage, passes: 0, comptees: 0, txt: "" };
     robotCalibrage = null;
     regleEtat("calibrage");
-    $("rtCalibMsg").textContent = "Écoute les " + CAL_ECOUTE + " premiers clics, puis frappe en même temps que les " + CAL_FRAPPES + " suivants (barre d'espace ou bouton ci-dessous).";
+    $("rtCalibMsg").textContent = "";
     var plan = [];
     for (var k = 0; k < CAL_ECOUTE + CAL_FRAPPES; k++) plan.push({ s: k * CAL_PERIODE, type: "cal", k: k, fort: k < CAL_ECOUTE });
     if (doc.activeElement && doc.activeElement.blur && doc.activeElement !== doc.body) doc.activeElement.blur();
     sons.regleVolume(reglages.volume);
     var jeton = ++jetonDepart;
-    sons.pret().then(function () {
+    $("rtCalibSuivi").textContent = "Préparation du son…";
+    sons.pret().then(function (parti) {
       if (jeton !== jetonDepart || !C) return;
-      sons.mesure(); finMoteur = false;
+      if (!parti) {                                           // sans son, pas de mesure possible
+        arrete(true);
+        $("rtCalibMsg").textContent = "Le son n'a pas démarré sur cet appareil : vérifie le volume et la sortie du son, puis recommence. Rien n'a été changé.";
+        return;
+      }
+      finMoteur = false;
       moteur.demarre({ sDepart: 0, sFin: (CAL_ECOUTE + CAL_FRAPPES) * CAL_PERIODE + 0.35, plan: plan, facteur: 1, delai: 0.4 });
       if (!raf) raf = root.requestAnimationFrame(boucle);
     });
   }
   function boucleCalibrage() {
-    var t = horloge.maintenant(), b = $("rtCalibFrappe");
-    while (C.file.length && C.file[0] <= t) { C.file.shift(); b.classList.add("rt-battue"); C.eteindre = t + 0.09; }
-    if (C.eteindre && t > C.eteindre) { b.classList.remove("rt-battue"); C.eteindre = 0; }
+    var t = horloge.maintenant();
+    moteur.tic();
+    if (t - dernMesureSon > 0.12) { sons.mesure(); dernMesureSon = t; }
+    while (C.file.length && C.file[0] <= t) { C.file.shift(); C.passes++; }
+    var txt = C.passes < CAL_ECOUTE ? "Écoute les " + CAL_ECOUTE + " premiers clics…"
+      : "À toi : frappe avec chaque clic. Frappes : " + Math.min(C.comptees, CAL_FRAPPES) + " sur " + CAL_FRAPPES;
+    if (txt !== C.txt) { C.txt = txt; $("rtCalibSuivi").textContent = txt; }
     if (finMoteur) { finMoteur = false; finCalibrage(); return; }
     raf = root.requestAnimationFrame(boucle);
   }
   function finCalibrage() {
     var r = SC.calibrage(C.frappes, C.clics), msg;
-    $("rtCalibFrappe").classList.remove("rt-battue");
+    dernierCalibrage = r;
     C = null; moteur.arrete(); regleEtat("repos");
+    $("rtCalibSuivi").textContent = "";
     if (r.n >= 8) {
-      reglages.latenceMs = borne(r.medianeMs, -150, 500); magasin.enregistreReglages(reglages); $("rtLatence").value = reglages.latenceMs;
+      reglages.latenceMs = borne(r.medianeMs, -150, 500); reglages.calibreLe = aujourdHui(); reglages.calibrageVu = true;
+      magasin.enregistreReglages(reglages); $("rtLatence").value = reglages.latenceMs;
       msg = "Décalage mesuré : " + r.medianeMs + " ms sur " + r.n + " frappes (régularité : ± " + r.dispersionMs + " ms). C'est enregistré." +
             (r.dispersionMs > 40 ? " Tes frappes étaient irrégulières : refais la mesure pour être sûr." : "");
+      $("rtCalibFermer").textContent = joueApresReglage ? "C'est bon, je joue" : "C'est bon";
+      boutonsCalibrage(true);
     } else msg = "Seulement " + r.n + " frappe(s) reconnue(s) sur " + CAL_FRAPPES + " : recommence en frappant en même temps que chaque clic. Rien n'a été changé.";
     $("rtCalibMsg").textContent = msg;
-    dernierCalibrage = r;
+    majAvisCalib(); majDiag();
   }
-  var dernierCalibrage = null, robotCalibrage = null;
+
+  /**
+   * Après un essai : si presque toutes les frappes sont décalées du même côté, et régulièrement, c'est l'appareil et non l'élève.
+   * On le dit, et on propose de corriger d'un geste.
+   */
+  function avisDecalage(d) {
+    var hote = $("rtAvisDecalage"), N = d.res.notes.length, corr = null, txt = "";
+    vide(hote); hote.hidden = true;
+    var ec = d.res.notes.filter(function (r) { return r.etat === "jouee" && r.ecartMs != null; }).map(function (r) { return r.ecartMs; });
+    if (ec.length >= 6) {
+      var med = SC.mediane(ec), disp = SC.mediane(ec.map(function (e) { return Math.abs(e - med); }));
+      if (Math.abs(med) >= 45 && disp <= 40) {
+        corr = Math.round(med);
+        txt = "Presque toutes tes frappes sont " + (corr > 0 ? "en retard" : "en avance") + " d'environ " + Math.abs(corr) + " ms, de façon régulière. " +
+              "Si tu frappais bien avec le clic, ce n'est pas toi : c'est le retard de ton appareil (son, écran tactile, casque sans fil).";
+      }
+    }
+    if (!txt && N >= 6 && ec.length <= 0.4 * N && d.res.enTrop.length >= 0.5 * N)
+      txt = "Presque aucune de tes frappes n'est tombée près d'une note. Si tu frappais bien en rythme, ton appareil a sans doute un grand retard : fais le réglage.";
+    if (!txt) return;
+    hote.appendChild(el("p", null, txt));
+    if (corr != null) {
+      var b = el("button", { type: "button", class: "rt-btn rt-petit", id: "rtCorrigerDecalage" }, "Corriger de " + Math.abs(corr) + " ms");
+      b.addEventListener("click", function () {
+        reglages.latenceMs = borne(reglages.latenceMs + corr, -150, 500); reglages.calibreLe = aujourdHui(); reglages.calibrageVu = true;
+        magasin.enregistreReglages(reglages); $("rtLatence").value = reglages.latenceMs;
+        vide(hote); hote.appendChild(el("p", null, "C'est corrigé (décalage de l'appareil : " + reglages.latenceMs + " ms). Rejoue l'exercice pour voir."));
+        majAvisCalib();
+      });
+      hote.appendChild(b);
+    }
+    var b2 = el("button", { type: "button", class: "rt-btn rt-petit" }, (reglages.calibreLe ? "Refaire" : "Faire") + " le réglage (10 secondes)");
+    b2.addEventListener("click", function () { ouvreCalibrage(); });
+    hote.appendChild(b2);
+    hote.hidden = false;
+  }
 
   // ------------------------------------------------------------------
   // 7. Résultats
@@ -801,6 +938,7 @@
     if (run.mode === 2) G.appendChild(chiffre("Erreurs de solfège", y.notesFausses + y.alterationsOubliees, y.notesFausses + " mauvaise(s) note(s), " + y.alterationsOubliees + " ♯/♭ oublié(s)"));
     if (y.dureesJugees) G.appendChild(chiffre("Durées fausses", y.dureesFausses + " / " + y.dureesJugees, y.courtes + " trop courte(s), " + y.longues + " trop longue(s)"));
 
+    avisDecalage(d);
     $("rtResultats").hidden = false; $("rtLegende").hidden = false;      // visible d'abord : le graphique prend la largeur du bloc
     dessineEcarts(d);
     var D = $("rtDifficiles"); vide(D);
@@ -943,7 +1081,7 @@
     $("rtA").addEventListener("change", function () { reglePlage(Math.min(E.de, +this.value), +this.value); });
     $("rtTout").addEventListener("click", function () { reglePlage(0, E.ex.mesures.length - 1); });
 
-    $("rtCommencer").addEventListener("click", function () { if (E.etat === "jeu" || E.etat === "pause") arrete(); else commence(); });
+    $("rtCommencer").addEventListener("click", function () { if (E.etat === "jeu" || E.etat === "pause") arrete(); else veutCommencer(); });
     $("rtPause").addEventListener("click", function () { if (E.etat === "pause") reprend(); else pause(); });
     $("rtRecommencer").addEventListener("click", function () { commence(J ? J.plages : dernier ? dernier.run.plages : null); });
     $("rtEcouter").addEventListener("click", function () { if (E.etat === "ecoute") arrete(); else commence(null, true); });
@@ -963,12 +1101,28 @@
     // réglages
     $("rtLatence").value = reglages.latenceMs; $("rtExiger").checked = !!reglages.exigerAlterations; $("rtDurees").checked = !!reglages.jugerDurees;
     $("rtMetronome").checked = !!reglages.metronome; $("rtSonFrappes").checked = !!reglages.sonFrappes; $("rtVolume").value = Math.round(reglages.volume * 100);
+    $("rtVibration").checked = !!reglages.vibration; $("rtVibrationBloc").hidden = !(root.navigator && root.navigator.vibrate && magasin.tactile());
     $("rtLatence").addEventListener("change", function () { reglages.latenceMs = borne(Math.round(+this.value) || 0, -150, 500); this.value = reglages.latenceMs; magasin.enregistreReglages(reglages); });
-    [["rtExiger", "exigerAlterations"], ["rtDurees", "jugerDurees"], ["rtMetronome", "metronome"], ["rtSonFrappes", "sonFrappes"]].forEach(function (p) {
+    [["rtExiger", "exigerAlterations"], ["rtDurees", "jugerDurees"], ["rtMetronome", "metronome"], ["rtSonFrappes", "sonFrappes"], ["rtVibration", "vibration"]].forEach(function (p) {
       $(p[0]).addEventListener("change", function () { reglages[p[1]] = this.checked; magasin.enregistreReglages(reglages); });
     });
     $("rtVolume").addEventListener("input", function () { reglages.volume = borne(+this.value / 100, 0, 1); sons.regleVolume(reglages.volume); magasin.enregistreReglages(reglages); });
     $("rtCalibrer").addEventListener("click", calibre);
+    $("rtCalibLancer").addEventListener("click", calibre);
+    $("rtCalibFermer").addEventListener("click", fermeCalibrage);
+    doc.addEventListener("keydown", function (ev) {           // Échap, fenêtre de réglage ouverte et pas de mesure en cours : on ferme, sans lancer l'exercice
+      if (ev.key === "Escape" && !$("rtCalibEcran").hidden && E.etat !== "calibrage") { joueApresReglage = false; fermeCalibrage(); }
+    });
+    $("rtAvisCalibBtn").addEventListener("click", function () { joueApresReglage = false; ouvreCalibrage(); });
+    $("rtReglages").addEventListener("toggle", majDiag);
+    // Le son est réveillé dès le premier geste sur la page : au moment de « Commencer », la sortie du téléphone est déjà partie.
+    ["pointerup", "mousedown", "touchend", "keydown"].forEach(function (type) {
+      doc.addEventListener(type, function reveil() {
+        var c = sons.contexte();
+        if (!c || c.state === "running") doc.removeEventListener(type, reveil, true);
+      }, true);
+    });
+    majAvisCalib(); majDiag();
 
     // frappes : clavier + boutons
     entrees.brancheClavier(root);
@@ -1008,6 +1162,7 @@
   // accès pour les essais automatiques (et pour le dépannage dans la console)
   RT.app = {
     ouvre: ouvre, commence: commence, pause: pause, reprend: reprend, arrete: arrete, calibre: calibre, importeOctets: importeOctets,
+    ouvreCalibrage: ouvreCalibrage, fermeCalibrage: fermeCalibrage, veutCommencer: veutCommencer, reglages: function () { return reglages; },
     regleBpm: regleBpm, reglePlage: reglePlage,
     regleMode: regleMode,
     regleNiveau: function (n) { if (SC.NIVEAUX[n]) { reglages.niveau = n; majMode(); } },

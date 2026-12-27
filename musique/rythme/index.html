@@ -6,7 +6,7 @@
 <title>Rhythm Trainer : rythme et solfège</title>
 <link rel="stylesheet" href="../../assets/site.css">
 <link rel="stylesheet" href="../../assets/hub.css">
-<link rel="stylesheet" href="rythme.css">
+<link rel="stylesheet" href="rythme.css?v=20261227b">
 </head>
 <body>
 <header class="site-bar"><div class="in">
@@ -110,6 +110,8 @@
       <button type="button" class="rt-btn" id="rtRecommencer" disabled>↺ Recommencer</button>
       <button type="button" class="rt-btn" id="rtEcouter">🎧 Écouter</button>
     </div>
+    <p class="rt-avis" id="rtAvisCalib" hidden>Cet appareil n'est pas encore réglé : tes frappes peuvent paraître en retard alors qu'elles sont justes.
+      <button type="button" class="rt-btn rt-petit" id="rtAvisCalibBtn">Régler l'appareil (10 secondes)</button></p>
 
     <div class="rt-tableau" id="rtTableau">
       <div class="rt-temps" id="rtTemps" aria-hidden="true"></div>
@@ -164,6 +166,7 @@
         <p class="rt-res-phrase" id="rtResPhrase"></p>
       </div>
     </div>
+    <div class="rt-avis" id="rtAvisDecalage" hidden></div>
     <div class="rt-chiffres" id="rtChiffres"></div>
     <div id="rtEcartsBloc">
       <h3>Tes écarts, note après note</h3>
@@ -189,10 +192,11 @@
         <label for="rtLatence"><b>Décalage de l'appareil</b></label>
         <div class="rt-vitesse"><input type="number" id="rtLatence" min="-150" max="500" step="1" inputmode="numeric"> <span>ms</span>
           <button type="button" class="rt-btn rt-petit" id="rtCalibrer">Mesurer</button></div>
-        <p class="rt-note">Un clavier, un écran tactile ou un casque sans fil ajoutent un petit retard. « Mesurer » : frappe 12 fois en même temps que le clic,
-        et l'application retient ton décalage habituel. Valeur positive = tes frappes arrivent après le clic.</p>
-        <p class="rt-retour2" id="rtCalibMsg" role="status"></p>
-        <button type="button" class="rt-frappe rt-calib" id="rtCalibFrappe" hidden>FRAPPE<small>en même temps que le clic (ou barre d'espace)</small></button>
+        <p class="rt-note">Un téléphone, un écran tactile, un clavier ou un casque sans fil ajoutent un retard, différent sur chaque appareil. « Mesurer » :
+        frappe 12 fois en même temps que le clic, et l'application retient ton décalage. Valeur positive = tes frappes arrivent après le clic.
+        À refaire si tu changes de casque ou d'écouteurs.</p>
+        <p class="rt-note" id="rtCalibEtat"></p>
+        <p class="rt-note" id="rtDiag"></p>
       </div>
       <div class="rt-reglage">
         <label><input type="checkbox" id="rtExiger"> <b>Exiger les dièses et les bémols</b></label>
@@ -202,12 +206,32 @@
       </div>
       <div class="rt-reglage">
         <label><input type="checkbox" id="rtMetronome"> <b>Métronome pendant l'exercice</b></label><br>
-        <label><input type="checkbox" id="rtSonFrappes"> <b>Son de mes frappes</b></label>
-        <p class="rt-note">Avec un casque sans fil, le son de tes frappes arrive en retard : décoche-le.</p>
+        <label><input type="checkbox" id="rtSonFrappes"> <b>Son de mes frappes</b></label><br>
+        <label id="rtVibrationBloc" hidden><input type="checkbox" id="rtVibration"> <b>Petite vibration à chaque frappe</b></label>
+        <p class="rt-note">Sur un téléphone ou avec un casque sans fil, le son d'une frappe sort en retard : c'est l'appareil, pas toi, et cela gêne pour
+        garder le rythme. Il est donc décoché au départ sur les téléphones.</p>
         <label for="rtVolume"><b>Volume</b></label> <input type="range" id="rtVolume" min="0" max="100" step="5">
       </div>
     </div>
   </details>
+
+  <!-- ============================================================ réglage du décalage de l'appareil (fenêtre par-dessus la page) -->
+  <div class="rt-voile" id="rtCalibEcran" hidden>
+    <div class="rt-calib-carte" role="dialog" aria-modal="true" aria-labelledby="rtCalibTitre">
+      <p class="rt-calib-titre" id="rtCalibTitre">Réglage de ton appareil</p>
+      <p class="rt-calib-plus" id="rtCalibTexte">Chaque appareil met un certain temps à faire sortir le son et à sentir ta frappe : un téléphone bien plus qu'un ordinateur.
+      L'application doit mesurer ce retard une fois, sinon tes frappes paraissent en retard alors qu'elles sont justes.</p>
+      <p><b>Écoute 4 clics, puis frappe en même temps que les 12 suivants.</b> Fie-toi au son, pas à l'écran. Cela dure 10 secondes.</p>
+      <p class="rt-note rt-calib-plus">Fais-le avec le son que tu utiliseras (haut-parleur, écouteurs, casque sans fil) et refais-le si tu en changes.</p>
+      <p class="rt-calib-suivi" id="rtCalibSuivi" aria-live="polite"></p>
+      <button type="button" class="rt-frappe rt-calib" id="rtCalibFrappe" hidden>FRAPPE<small>en même temps que le clic (ou barre d'espace)</small></button>
+      <p class="rt-retour2" id="rtCalibMsg" role="status"></p>
+      <div class="rt-actions">
+        <button type="button" class="rt-btn rt-principal" id="rtCalibLancer">▶ Commencer le réglage</button>
+        <button type="button" class="rt-btn" id="rtCalibFermer">Plus tard</button>
+      </div>
+    </div>
+  </div>
 
   <details class="rt-carte" id="rtAide">
     <summary>Aide</summary>
@@ -228,6 +252,15 @@
         <li>Les notes oubliées, les frappes en trop, les silences respectés.</li>
         <li>En mode « Rythme + notes » : le nom de la note, le dièse ou le bémol, et la durée tenue, chacun à part.</li>
       </ul>
+      <h3>Sur un téléphone</h3>
+      <ul>
+        <li><b>Règle ton appareil une fois</b> (« Réglages », bouton « Mesurer », 10 secondes) : un téléphone fait sortir le son avec un retard, différent
+        d'un appareil à l'autre. Sans ce réglage, des frappes justes sont comptées en retard. À refaire si tu changes d'écouteurs ou de casque.</li>
+        <li>Le son de tes frappes est coupé au départ : sur un téléphone il sortirait en retard et gênerait. Tu peux le remettre dans « Réglages ».</li>
+        <li>Au premier « Commencer », le son peut mettre un instant à démarrer : l'application attend (« Préparation du son… ») pour que les clics tombent juste.</li>
+        <li>Après un essai, si toutes tes frappes sont en avance ou en retard de la même durée, l'application te le dit et propose de corriger.</li>
+        <li>Si quelque chose cloche encore, la ligne « Diagnostic du son », en bas de « Réglages », dit ce que ton appareil annonce.</li>
+      </ul>
       <h3>Raccourcis</h3>
       <ul><li><b>Entrée</b> : commencer. <b>Échap</b> : pause. La vitesse peut être changée pendant l'exercice.</li></ul>
       <h3>Tes partitions et tes scores</h3>
@@ -245,14 +278,14 @@
 </main>
 
 <script src="../saxophone/lib/opensheetmusicdisplay.min.js"></script>
-<script src="donnees/pozzoli.js"></script>
-<script src="js/rt-xml.js"></script>
-<script src="js/rt-modele.js"></script>
-<script src="js/rt-moteur.js"></script>
-<script src="js/rt-entrees.js"></script>
-<script src="js/rt-score.js"></script>
-<script src="js/rt-partition.js"></script>
-<script src="js/rt-exercices.js"></script>
-<script src="js/rt-app.js"></script>
+<script src="donnees/pozzoli.js?v=20261227b"></script>
+<script src="js/rt-xml.js?v=20261227b"></script>
+<script src="js/rt-modele.js?v=20261227b"></script>
+<script src="js/rt-moteur.js?v=20261227b"></script>
+<script src="js/rt-entrees.js?v=20261227b"></script>
+<script src="js/rt-score.js?v=20261227b"></script>
+<script src="js/rt-partition.js?v=20261227b"></script>
+<script src="js/rt-exercices.js?v=20261227b"></script>
+<script src="js/rt-app.js?v=20261227b"></script>
 </body>
 </html>

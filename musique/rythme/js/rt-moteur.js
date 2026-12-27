@@ -2,8 +2,9 @@
    Rhythm Trainer — rt-moteur.js  (3/8 : moteur de synchronisation)
    Une seule horloge, monotone : performance.now(). Rien n'est mesuré avec des
    setTimeout enchaînés : le minuteur ne sert qu'à RÉVEILLER le planificateur,
-   qui annonce à l'avance (≈ 0,18 s) chaque clic avec son heure exacte ; le son
-   est alors programmé sur l'horloge audio. L'heure des frappes vient de
+   qui annonce à l'avance (0,18 s par défaut ; l'application demande 0,35 s, pour
+   les téléphones lents) chaque clic avec son heure exacte ; le son est alors
+   programmé sur l'horloge audio. L'heure des frappes vient de
    event.timeStamp (même échelle que performance.now()).
 
    Position musicale « nominale » s (secondes au tempo écrit) :
@@ -42,7 +43,8 @@
   // 2. Moteur
   // ------------------------------------------------------------------
   /**
-   * opts : { horloge, anticipation (s, défaut 0,18), periode (ms, défaut 25), minuterie (false dans les tests),
+   * opts : { horloge, anticipation (s, défaut 0,18), anticipationMax (s, défaut = anticipation : fixe), periode (ms, défaut 25),
+   *          minuterie (false dans les tests),
    *          surPlan(element, heureHorloge, maintenant) — appelé EN AVANCE pour chaque élément du plan,
    *          surFin() }
    */
@@ -50,6 +52,9 @@
     opts = opts || {};
     var H = opts.horloge || horlogeReelle();
     var anticipation = opts.anticipation || 0.18, periode = opts.periode || 25;
+    // page ralentie (téléphone lent, autre onglet…) : les passages de tic() s'espacent. « trou » retient le plus long espace récent,
+    // et l'anticipation s'allonge d'autant (jusqu'à anticipationMax) pour que les sons restent préparés à l'avance.
+    var anticipationMax = Math.max(anticipation, opts.anticipationMax || 0), trou = 0, dernierTic = null;
     var etat = "arret";                       // arret | marche | pause | fini
     var ancres = [{ t: 0, s: 0, f: 1 }], facteur = 1, sFige = 0, sFin = Infinity;   // ancres : une par changement de vitesse
     var plan = [], iPlan = 0, minuterie = null, retardMax = 0;
@@ -79,7 +84,10 @@
     /** annonce tout ce qui tombe dans la fenêtre d'anticipation ; détecte la fin */
     function tic() {
       if (etat !== "marche") return;
-      var t = H.maintenant(), ici = suit(t), horizon = suit(t + anticipation);
+      var t = H.maintenant(), ici = suit(t);
+      if (dernierTic !== null) { var esp = t - dernierTic; trou = esp > trou ? esp : trou + (esp - trou) * 0.005; }    // monte d'un coup, redescend lentement
+      dernierTic = t;
+      var horizon = suit(t + Math.min(anticipationMax, Math.max(anticipation, 2 * trou + 0.1)));
       while (iPlan < plan.length && plan[iPlan].s <= horizon) {
         var e = plan[iPlan++], te = tDe(e.s);
         if (t - te > retardMax) retardMax = t - te;          // > 0 : annoncé trop tard (onglet endormi…)
@@ -96,7 +104,7 @@
       stoppeMinuterie();
       facteur = o.facteur > 0 ? o.facteur : 1;
       plan = (o.plan || []).slice().sort(function (a, b) { return a.s - b.s; });
-      iPlan = 0; sFin = o.sFin == null ? Infinity : o.sFin; retardMax = 0;
+      iPlan = 0; sFin = o.sFin == null ? Infinity : o.sFin; retardMax = 0; dernierTic = null;
       ancres = [{ t: H.maintenant() + (o.delai == null ? 0.25 : o.delai), s: o.sDepart, f: facteur }];
       etat = "marche";
       lanceMinuterie(); tic();
@@ -120,7 +128,7 @@
       demarre: demarre, pause: pause, arrete: arrete, regleFacteur: regleFacteur, tic: tic,
       position: position, sA: sA, tDe: tDe, facteurA: facteurA,
       etat: function () { return etat; }, facteur: function () { return facteur; },
-      retardMax: function () { return retardMax; }, horloge: H
+      retardMax: function () { return retardMax; }, trou: function () { return trou; }, horloge: H
     };
   }
 
@@ -129,7 +137,18 @@
   //    heureAudio(t) : heure à donner à l'AudioContext pour que le son soit ENTENDU à l'heure t de l'horloge
   // ------------------------------------------------------------------
   function sons() {
-    var ac = null, sortie = null, mesures = [], exact = false, actifs = [];
+    var ac = null, sortie = null, actifs = [];
+    // HORLOGE DU SON : l'écart « heure audio ENTENDUE − horloge », relu plusieurs fois par seconde.
+    //   lectures : les dernières lectures ; dApp : l'écart APPLIQUÉ aux sons.
+    //   1. ACCROCHAGE (au démarrage du son, après une coupure) : dApp suit directement la médiane des lectures, jusqu'à ce qu'elle
+    //      ne bouge plus. Tant que l'horloge du son n'avance pas (la sortie du téléphone met parfois 2 à 3 s à démarrer), rien n'est lu.
+    //   2. SUIVI : dApp ne bouge plus que lentement (PENTE, en secondes par seconde) : même si les lectures sautillent, deux clics
+    //      programmés l'un après l'autre gardent leur écart, le métronome reste régulier. Si la médiane s'éloigne vraiment
+    //      (plus de 12 ms), on la rejoint plus vite (PENTE_VITE).
+    //   3. RACCROCHAGE : plusieurs lectures de suite, d'accord entre elles et loin de dApp = le son a eu un à-coup (coupure,
+    //      tampon sauté). On repart de ces lectures.
+    var lectures = [], exact = false, dApp = null, tApp = 0, accroche = false, cibles = [], loin = [];
+    var PENTE = 0.004, PENTE_VITE = 0.03, GARDE = 30;
 
     function contexte() {
       if (!ac) {
@@ -137,29 +156,84 @@
         if (!AC) return null;
         try { ac = new AC({ latencyHint: "interactive" }); } catch (e) { ac = new AC(); }
         sortie = ac.createGain(); sortie.gain.value = 0.9; sortie.connect(ac.destination);
+        try {                                                 // son continu inaudible : la sortie (casque sans fil surtout) ne s'endort pas entre deux clics
+          var veille = ac.createOscillator(), gv = ac.createGain();
+          veille.frequency.value = 25; gv.gain.value = 0.00015; veille.connect(gv); gv.connect(ac.destination); veille.start();
+        } catch (e2) { /* sans importance */ }
+        try { ac.addEventListener("statechange", oublie); } catch (e3) { /* vieux navigateur */ }
       }
-      if (ac.state === "suspended" && ac.resume) ac.resume();
+      if (ac.state !== "running" && ac.state !== "closed" && ac.resume) {
+        try { var p = ac.resume(); if (p && p.catch) p.catch(function () { /* pas encore de geste de l'élève */ }); } catch (e4) { /* idem */ }
+      }
       return ac;
     }
-    /** écart entre l'heure audio ENTENDUE et l'horloge ; à rafraîchir régulièrement (les deux horloges dérivent) */
-    function mesure() {
-      if (!ac) return;
-      var p = root.performance.now(), d = null;
+    /** oublie tout ce qui a été lu : le son a été coupé ou réveillé (veille du téléphone, autre application, casque branché…) */
+    function oublie() { lectures = []; dApp = null; accroche = false; cibles = []; loin = []; }
+    /** une lecture de l'écart entre l'heure audio ENTENDUE et l'horloge ; null si l'horloge du son n'avance pas encore */
+    function lecture() {
+      if (!ac || ac.state !== "running" || !(ac.currentTime > 0)) return null;
+      var p = root.performance.now(), secours = ac.currentTime - (ac.outputLatency || ac.baseLatency || 0) - p / 1000, d = null;
       try {
         var o = ac.getOutputTimestamp && ac.getOutputTimestamp();
-        if (o && o.contextTime > 0 && o.performanceTime > 0 && Math.abs(p - o.performanceTime) < 2000) { d = o.contextTime - o.performanceTime / 1000; exact = true; }
+        if (o && o.contextTime > 0 && o.performanceTime > 0 && Math.abs(p - o.performanceTime) < 2000) {
+          d = o.contextTime - o.performanceTime / 1000;
+          if (Math.abs(d - secours) > 0.5) d = null;          // lecture directe incohérente avec l'heure du contexte : on ne s'y fie pas
+        }
       } catch (e) { /* pas de getOutputTimestamp */ }
-      if (d === null) { d = ac.currentTime - (ac.outputLatency || ac.baseLatency || 0) - p / 1000; exact = false; }
-      mesures.push(d); if (mesures.length > 40) mesures.shift();
+      return d === null ? { d: secours, exact: false, p: p / 1000 } : { d: d, exact: true, p: p / 1000 };
     }
-    function decalage() {
-      if (!mesures.length) mesure();
-      if (!mesures.length) return 0;
-      var tri = mesures.slice().sort(function (a, b) { return a - b; });
+    function triees(l) { return l.map(function (x) { return x.d; }).sort(function (a, b) { return a - b; }); }
+    /** meilleure estimation de l'écart d'après les lectures gardées */
+    function cible() {
+      if (!lectures.length) return null;
+      var tri = triees(lectures);
       // lecture directe → médiane ; lecture par currentTime (qui avance par à-coups) → la plus grande valeur récente
       return exact ? tri[tri.length >> 1] : tri[tri.length - 1];
     }
-    function heureAudio(t) { return t + decalage(); }
+    /** à quel point les lectures sautillent : écart médian à la médiane (lecture directe), étendue (lecture par à-coups) */
+    function agitation() {
+      if (lectures.length < 3) return 0;
+      var tri = triees(lectures), m = tri[tri.length >> 1];
+      if (!exact) return tri[tri.length - 1] - tri[0];
+      var ec = tri.map(function (x) { return Math.abs(x - m); }).sort(function (a, b) { return a - b; });
+      return ec[ec.length >> 1];
+    }
+    /** nouvelle lecture ; à appeler plusieurs fois par seconde pendant un essai (les deux horloges dérivent, le son peut avoir un à-coup) */
+    function mesure() {
+      var l = lecture();
+      if (!l) return;
+      if (lectures.length && l.exact !== exact) { lectures = []; accroche = false; cibles = []; loin = []; }   // on ne mélange pas les deux sortes de lecture
+      exact = l.exact;
+      if (accroche && dApp !== null) {
+        // lecture loin de l'écart appliqué ? (seuil au-dessus de ce que le sautillement habituel peut donner)
+        var g = agitation(), seuil = exact ? Math.max(0.02, 5 * g) : 0.06 + g, N = exact ? 4 : 8;
+        if (Math.abs(l.d - dApp) > seuil) loin.push(l); else loin = [];
+        if (loin.length >= N) {
+          var t = triees(loin);
+          if (!exact || t[t.length - 1] - t[0] <= Math.max(0.012, 3 * g)) { lectures = []; accroche = false; cibles = []; l = null; loin.forEach(function (x) { lectures.push(x); }); loin = []; }
+          else loin.shift();
+        }
+      }
+      if (l) { lectures.push(l); if (lectures.length > GARDE) lectures.shift(); }
+      else l = lectures[lectures.length - 1];
+      var c = cible();
+      if (!accroche) {
+        dApp = c;
+        cibles.push(c); if (cibles.length > 3) cibles.shift();
+        if (lectures.length >= 5 && cibles.length === 3 && Math.abs(cibles[2] - cibles[1]) < 0.005 && Math.abs(cibles[2] - cibles[0]) < 0.005) accroche = true;
+      } else {
+        var e = c - dApp, pas = (Math.abs(e) > 0.012 ? PENTE_VITE : PENTE) * Math.max(0, l.p - tApp);
+        dApp += Math.max(-pas, Math.min(pas, e));
+      }
+      tApp = l.p;
+    }
+    function decalage() { if (dApp === null) mesure(); return dApp === null ? 0 : dApp; }
+    /** heure à donner au contexte audio pour qu'un son soit ENTENDU à l'heure t de l'horloge */
+    function heureAudio(t) {
+      if (dApp === null) mesure();
+      if (dApp === null) return (ac ? ac.currentTime : 0) + Math.max(0, t - root.performance.now() / 1000);   // horloge du son illisible : au moins le bon délai
+      return t + dApp;
+    }
     function quand(t) { var a = ac.currentTime; var T = t == null ? a : heureAudio(t); return T < a ? a : T; }
     function garde(n, fin) {
       var x = { n: n, fin: fin };
@@ -167,17 +241,34 @@
       if (actifs.length > 64) actifs = actifs.filter(function (y) { return y.fin > ac.currentTime; });
       return x;
     }
-    /** à appeler sur un geste de l'élève (clic sur Commencer) : rend une promesse tenue quand le son peut sortir */
+    /**
+     * À appeler sur un geste de l'élève (clic sur Commencer). Réveille le son, puis attend que l'horloge du son AVANCE et soit
+     * stable (accrochage) : la promesse est tenue à ce moment-là avec true, ou avec false au bout de attenteMax ms (8 s par défaut)
+     * si le son n'a toujours pas démarré. Rien de ce qui a été lu avant n'est gardé.
+     */
     function pret(attenteMax) {
       var c = contexte();
       if (!c) return Promise.resolve(false);
-      if (c.state === "running") return Promise.resolve(true);
+      oublie();
       return new Promise(function (ok) {
-        var fait = false;
-        function fin(v) { if (!fait) { fait = true; ok(v); } }
-        try { var p = c.resume && c.resume(); if (p && p.then) p.then(function () { fin(c.state === "running"); }, function () { fin(false); }); } catch (e) { fin(false); }
-        root.setTimeout(function () { fin(c.state === "running"); }, attenteMax == null ? 800 : attenteMax);
+        var fait = false, t0 = root.performance.now(), limite = attenteMax == null ? 8000 : attenteMax, minuterie = null;
+        function fin(v) { if (fait) return; fait = true; if (minuterie !== null) root.clearInterval(minuterie); ok(v); }
+        function pas() {
+          if (fait) return;
+          mesure();
+          if (accroche) { fin(true); return; }
+          if (root.performance.now() - t0 >= limite) fin(false);
+        }
+        minuterie = root.setInterval(pas, 25); pas();
       });
+    }
+    /** pour le dépannage : ce que le navigateur dit de sa sortie audio, et la qualité des lectures de l'horloge */
+    function diag() {
+      if (!ac) return { etat: "absent" };
+      var ds = lectures.map(function (l) { return l.d; });
+      return { etat: ac.state, exact: exact, accroche: accroche, avance: ac.currentTime > 0, lectures: ds.length, dispersionMs: ds.length ? Math.round((Math.max.apply(null, ds) - Math.min.apply(null, ds)) * 1000) : null,
+               sortieMs: ac.outputLatency == null ? null : Math.round(ac.outputLatency * 1000), baseMs: ac.baseLatency == null ? null : Math.round(ac.baseLatency * 1000),
+               frequence: ac.sampleRate || null };
     }
     function regleVolume(v) { contexte(); if (sortie) sortie.gain.value = Math.max(0, Math.min(1, v)); }
 
@@ -225,7 +316,7 @@
       actifs = [];
     }
     return { contexte: contexte, pret: pret, regleVolume: regleVolume, mesure: mesure, heureAudio: heureAudio, decalage: decalage,
-             clic: clic, tac: tac, note: note, coupe: coupe,
+             clic: clic, tac: tac, note: note, coupe: coupe, diag: diag, oublie: oublie,
              exact: function () { return exact; }, latence: function () { return ac ? (ac.outputLatency || ac.baseLatency || 0) : 0; },
              etat: function () { return ac ? ac.state : "absent"; } };
   }

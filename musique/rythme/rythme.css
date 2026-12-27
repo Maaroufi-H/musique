@@ -32,6 +32,22 @@ details.rt-carte[open] > summary { margin-bottom: 12px; }
 .rt-record b { color: var(--accent); }
 .rt-note { color: var(--muted); font-size: 14px; margin: 6px 0; }
 .rt-alerte { background: var(--accent-soft); border-left: 4px solid var(--accent); border-radius: 8px; padding: 8px 12px; margin: 8px 0; font-size: 15px; }
+/* avis qui demande une action (appareil pas réglé, frappes toutes décalées) */
+.rt-avis { background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 12px; padding: 10px 14px; margin: 10px 0; font-size: 15px; }
+.rt-avis .rt-btn { margin: 6px 6px 0 0; }
+/* fenêtre de réglage de l'appareil, par-dessus la page */
+.rt-voile { position: fixed; inset: 0; z-index: 120; background: rgba(0, 0, 0, .6); display: flex; align-items: center; justify-content: center; padding: 12px; overflow-y: auto; }
+.rt-calib-carte { background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; width: 100%; max-width: 540px;
+  max-height: 100%; overflow-y: auto; box-shadow: 0 18px 50px rgba(0, 0, 0, .4); }
+.rt-calib-carte p { margin: 8px 0; }
+.rt-calib-carte p:empty { display: none; }
+.rt-calib-carte .rt-calib-titre { margin: 0 0 8px; font-size: 20px; font-weight: 800; }
+.rt-calib-carte .rt-retour2 { font-size: 16px; font-weight: 600; color: var(--ink); }
+/* pendant la mesure : seulement la consigne, le compteur et le grand bouton (tout doit tenir sans défiler, même sur un petit écran) */
+.rt-voile.rt-en-mesure .rt-calib-plus { display: none; }
+.rt-calib-suivi { font-weight: 800; font-size: 18px; min-height: 1.5em; color: var(--accent); }
+.rt-calib-carte .rt-frappe.rt-calib { min-height: 150px; margin: 6px 0; }
+body.rt-voile-ouvert { overflow: hidden; }
 .rt-alerte ul { margin: 4px 0 0; padding-left: 20px; }
 .rt-alerte li { margin: 2px 0; }
 .rt-lien { color: var(--accent); text-decoration: underline; cursor: pointer; font-weight: 600; }
