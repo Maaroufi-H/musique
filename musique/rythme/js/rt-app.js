@@ -113,17 +113,54 @@
     b.addEventListener("click", function () { ouvre(fiche.id); $("rtAtelier").scrollIntoView({ behavior: "smooth", block: "start" }); });
     return b;
   }
+  /** texte sans accents ni majuscules, pour la recherche */
+  function simple(t) { return String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim(); }
+  /**
+   * Recherche dans la liste du livre : « 31 » = le n° 31 et la page 31 ; « p 26 » ou « page 26 » = la page 26 ;
+   * « n 31 » = le n° 31 ; sinon un mot du sujet ou le chiffrage (« triolets », « 6/8 »).
+   */
+  function correspond(f, q) {
+    q = simple(q);
+    if (!q) return true;
+    var m = q.match(/^(p|p\.|page|pag\.?)\s*(\d+)$/);
+    if (m) return f.page === +m[2];
+    m = q.match(/^(n|n°|no|n\.|numero|exercice)\s*(\d+)$/);
+    if (m) return f.num === +m[2];
+    if (/^\d+$/.test(q)) return f.num === +q || f.page === +q;
+    return simple("n° " + f.num + " p. " + f.page + " " + f.chiffrage + " " + f.sujet).indexOf(q) >= 0;
+  }
+  var filtreLivre = "";
+  function filtreListe() {
+    var L = $("rtListeLivre"), fiches = {}, vus = 0;
+    magasin.livre().forEach(function (f) { fiches[f.id] = f; });
+    L.querySelectorAll(".rt-exo").forEach(function (b) {
+      var ok = correspond(fiches[b.getAttribute("data-id")] || {}, filtreLivre);
+      b.hidden = !ok; if (ok) vus++;
+    });
+    var c = $("rtChercheCompte");
+    if (c) c.textContent = simple(filtreLivre) ? (vus ? vus + " exercice" + (vus > 1 ? "s" : "") : "Aucun exercice ne correspond.") : "";
+  }
   function dessineListes() {
     var L = $("rtListeLivre"); vide(L);
     var tous = magasin.livre().slice().sort(function (x, y) { return x.num - y.num; });
     if (!tous.length) L.appendChild(el("p", { class: "rt-note" }, "Les exercices du livre n'ont pas pu être chargés (fichier donnees/pozzoli.js absent)."));
     if (tous.length) {
       var pgs = tous.map(function (f) { return f.page; }).filter(function (x) { return x > 0; });
-      L.appendChild(el("p", { class: "rt-note" }, "Il nuovo Pozzoli, Solfeggi parlati e cantati, vol. 1 : exercices n° " + tous[0].num + " à " + tous[tous.length - 1].num +
-        (pgs.length ? " (pages " + Math.min.apply(null, pgs) + " à " + Math.max.apply(null, pgs) + " du livre)." : ".")));
-      var g = el("div", { class: "rt-exos" });
-      tous.forEach(function (f) { g.appendChild(boutonExo(f, ["n° " + f.num, (f.page ? "p. " + f.page + " · " : "") + f.chiffrage + (f.hauteurs ? " · avec les notes" : ""), f.sujet])); });
+      var avecNotes = tous.filter(function (f) { return f.hauteurs; }).length;
+      L.appendChild(el("p", { class: "rt-note" }, "Il nuovo Pozzoli, Solfeggi parlati e cantati, vol. 1 : " + tous.length + " exercices, du n° " + tous[0].num + " au n° " + tous[tous.length - 1].num +
+        (pgs.length ? " (pages " + Math.min.apply(null, pgs) + " à " + Math.max.apply(null, pgs) + " du livre)" : "") +
+        (avecNotes === tous.length ? ", tous avec leurs vraies notes." : avecNotes ? ", dont " + avecNotes + " avec leurs vraies notes." : ".") +
+        (magasin.absents().length ? " " + magasin.absents().join(" ") : "")));
+      if (tous.length > 20) {
+        var champ = el("input", { type: "search", id: "rtCherche", placeholder: "numéro, page ou mot : 31, p 26, triolets, 6/8…", autocomplete: "off", "aria-label": "Chercher un exercice par numéro, page ou sujet" });
+        champ.value = filtreLivre;
+        champ.addEventListener("input", function () { filtreLivre = champ.value; filtreListe(); });
+        L.appendChild(el("div", { class: "rt-cherche" }, [el("label", { class: "rt-lib", for: "rtCherche" }, "Chercher"), champ, el("span", { class: "rt-note", id: "rtChercheCompte", "aria-live": "polite" })]));
+      }
+      var g = el("div", { class: "rt-exos" + (tous.length > 20 ? " rt-longue" : "") });
+      tous.forEach(function (f) { g.appendChild(boutonExo(f, ["n° " + f.num, (f.page ? "p. " + f.page + " · " : "") + f.chiffrage + (f.hauteurs && avecNotes < tous.length ? " · avec les notes" : ""), f.sujet])); });
       L.appendChild(g);
+      filtreListe(); montreCourant();
     }
     var I = $("rtImports"); vide(I);
     magasin.imports().forEach(function (f) {
@@ -136,6 +173,13 @@
       });
       ligne.appendChild(s); I.appendChild(ligne);
     });
+  }
+  /** liste longue (elle défile dans son cadre) : amène l'exercice ouvert en vue, sans faire bouger la page */
+  function montreCourant() {
+    var g = $("rtListeLivre").querySelector(".rt-exos.rt-longue"), b = g && g.querySelector('.rt-exo[aria-current="true"]');
+    if (!g || !b || b.hidden) return;
+    var haut = b.offsetTop;                                   // (le cadre est « position: relative » : mesuré depuis son bord)
+    if (haut < g.scrollTop || haut + b.offsetHeight > g.scrollTop + g.clientHeight) g.scrollTop = Math.max(0, haut - b.offsetHeight);
   }
   function onglet(mes) {
     $("rtOngletLivre").setAttribute("aria-selected", mes ? "false" : "true"); $("rtOngletMes").setAttribute("aria-selected", mes ? "true" : "false");
@@ -187,9 +231,18 @@
     $("rtAtelier").hidden = false;
     construitEx();
     doc.querySelectorAll(".rt-exo").forEach(function (b) { if (b.getAttribute("data-id") === id) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
+    montreCourant();
     return true;
   }
-  function alerteExo(texte) { var a = $("rtAnomalie"); a.textContent = texte || ""; a.hidden = !texte; }
+  /** écarts connus entre la partition de l'exercice et le livre : un par ligne */
+  function alerteExo(texte) {
+    var a = $("rtAnomalie"), L = String(texte || "").split("\n").map(function (l) { return l.trim(); }).filter(Boolean);
+    vide(a); a.hidden = !L.length;
+    if (!L.length) return;
+    a.appendChild(el("b", null, L.length > 1 ? "À savoir : " + L.length + " différences avec le livre" : "À savoir : une différence avec le livre"));
+    var u = el("ul"); L.forEach(function (l) { u.appendChild(el("li", null, l.charAt(0).toUpperCase() + l.slice(1) + (/[.!?]$/.test(l) ? "" : "."))); });
+    a.appendChild(u);
+  }
 
   function construitEx() {
     var ex = M.construit(E.brut, { partie: E.partie, selection: E.selection });
@@ -221,7 +274,7 @@
     else { if (ex.compositeur) t.push(ex.compositeur); if (E.brut.parties.length > 1) t.push(ex.nomPartie); }
     t.push("mesure à " + ex.chiffrageDepart);
     t.push(ex.mesures.length + " mesure" + (ex.mesures.length > 1 ? "s" : ""));
-    t.push(nomBattue(ex.battueDepart) + " = " + Math.round(ex.bpmDepart) + (ex.tempoEcrit ? "" : " (vitesse non écrite : proposée)"));
+    t.push(nomBattue(ex.battueDepart) + " = " + Math.round(ex.bpmDepart) + (f.vitesse ? " (" + f.vitesse + ")" : ex.tempoEcrit ? "" : " (vitesse non écrite : proposée)"));
     t.push(ex.evenements.length + " notes à frapper");
     if (f.sujet) t.push("on travaille : " + f.sujet);
     $("rtInfos").textContent = t.join(" · ");
@@ -737,7 +790,7 @@
 
     var G = $("rtChiffres"); vide(G);
     G.appendChild(chiffre("Précision du rythme", fr(y.precisionRythme) + " %", "écart moyen : " + Math.round(y.ecartAbsMoyenMs) + " ms"));
-    if (run.mode === 2) G.appendChild(chiffre("Notes reconnues", fr(y.pctNotes) + " %", y.notesJustes + " sur " + N));
+    if (run.mode === 2) G.appendChild(chiffre("Notes reconnues", fr(y.pctNotes) + " %", y.notesJustes + " sur " + y.notesNommees + (y.notesNommees < N ? " (" + (N - y.notesNommees) + " sans nom lisible, non demandée" + (N - y.notesNommees > 1 ? "s" : "") + ")" : "")));
     G.appendChild(chiffre("Parfait", y.parfaits, "sur " + N + " notes"));
     G.appendChild(chiffre("Bien", y.bons, "un peu en avance ou en retard"));
     G.appendChild(chiffre("En avance / en retard", y.avance + " / " + y.retard, "frappes hors de la zone « parfait »"));

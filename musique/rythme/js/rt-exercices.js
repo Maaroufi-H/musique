@@ -51,9 +51,11 @@
     function livre() {
       return (root.RT_POZZOLI || []).map(function (e) {
         return { id: e.id, type: "livre", num: e.num, page: e.page, titre: e.titre || ("Pozzoli n° " + e.num), sujet: e.sujet || "", unite: e.unite || "",
-                 hauteurs: !!e.hauteurs, anomalies: e.anomalies || "", source: e.source || "", chiffrage: e.chiffrage || "", mesures: e.mesures || 0 };
+                 hauteurs: !!e.hauteurs, anomalies: e.anomalies || "", vitesse: e.vitesse || "", source: e.source || "", chiffrage: e.chiffrage || "", mesures: e.mesures || 0 };
       });
     }
+    /** phrases qui disent quels exercices du livre manquent, et pourquoi (écrites par maj_exercices.py) */
+    function absents() { return (root.RT_POZZOLI_ABSENTS || []).slice(); }
     /** exercices du livre rangés par page : [{ page, exercices: [...] }] */
     function livreParPage() {
       var pages = {}, ordre = [];
@@ -156,7 +158,7 @@
     }
     function effaceScores(id) { efface("scores." + id + ".1"); efface("scores." + id + ".2"); }
 
-    return { livre: livre, livreParPage: livreParPage, imports: imports, ajouteImport: ajouteImport, xmlDe: xmlDe, supprimeImport: supprimeImport,
+    return { livre: livre, livreParPage: livreParPage, absents: absents, imports: imports, ajouteImport: ajouteImport, xmlDe: xmlDe, supprimeImport: supprimeImport,
              reglages: reglages, enregistreReglages: enregistreReglages, prefs: prefs, enregistrePrefs: enregistrePrefs,
              scores: scores, ajouteScore: ajouteScore, effaceScores: effaceScores, provisoire: !!S.provisoire };
   }

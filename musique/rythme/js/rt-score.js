@@ -215,7 +215,10 @@
     o.precisionRythme = N + o.enTrop > 0 ? arrondi(somme / (N + o.enTrop)) : 0;
     o.ecartMoyenMs = nEc ? arrondi(sEc / nEc) : 0;
     o.ecartAbsMoyenMs = nEc ? arrondi(sAbs / nEc) : 0;
-    o.pctNotes = mode === 2 && N ? arrondi(100 * o.notesJustes / N) : null;
+    // « notes reconnues » : sur les notes qui ONT un nom (une note sans hauteur dans la partition n'est pas demandée)
+    var nommees = 0; notes.forEach(function (n) { if (n.pc != null) nommees++; });
+    o.notesNommees = nommees;
+    o.pctNotes = mode === 2 && nommees ? arrondi(100 * o.notesJustes / nommees) : null;
     o.pctDurees = o.dureesJugees ? arrondi(100 * (1 - o.dureesFausses / o.dureesJugees)) : null;
 
     // silences : respecté = aucune frappe dedans, et la note d'avant n'a pas débordé
@@ -229,7 +232,7 @@
 
     // score global
     var dur = o.pctDurees;
-    if (mode === 2) o.score = dur == null ? 0.6 * o.precisionRythme + 0.4 * o.pctNotes : 0.5 * o.precisionRythme + 0.35 * o.pctNotes + 0.15 * dur;
+    if (mode === 2 && o.pctNotes != null) o.score = dur == null ? 0.6 * o.precisionRythme + 0.4 * o.pctNotes : 0.5 * o.precisionRythme + 0.35 * o.pctNotes + 0.15 * dur;
     else o.score = dur == null ? o.precisionRythme : 0.85 * o.precisionRythme + 0.15 * dur;
     o.score = Math.round(o.score);
     o.etoiles = o.score >= 92 ? 3 : o.score >= 80 ? 2 : o.score >= 60 ? 1 : 0;
