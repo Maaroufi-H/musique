@@ -137,7 +137,7 @@
   function filtreListe() {
     var L = $("rtListeLivre"), fiches = {}, vus = 0;
     magasin.livre().forEach(function (f) { fiches[f.id] = f; });
-    L.querySelectorAll(".rt-exo").forEach(function (b) {
+    L.querySelectorAll(".rt-exos:not(.rt-gammes) .rt-exo").forEach(function (b) {      // la recherche porte sur le livre ; les gammes restent affichées
       var ok = correspond(fiches[b.getAttribute("data-id")] || {}, filtreLivre);
       b.hidden = !ok; if (ok) vus++;
     });
@@ -165,6 +165,14 @@
       tous.forEach(function (f) { g.appendChild(boutonExo(f, ["n° " + f.num, (f.page ? "p. " + f.page + " · " : "") + f.chiffrage + (f.hauteurs && avecNotes < tous.length ? " · avec les notes" : ""), f.sujet])); });
       L.appendChild(g);
       filtreListe(); montreCourant();
+    }
+    var gam = magasin.gammes();
+    if (gam.length) {                                         // gammes : de vraies notes partout, même là où le livre n'a que le rythme
+      L.appendChild(el("p", { class: "rt-note rt-gammes-titre" }, [el("b", null, "Gammes pour « Rythme + notes »"),
+        " : de vraies notes à nommer (do, ré, mi…), avec les boutons ou le clavier."]));
+      var gg = el("div", { class: "rt-exos rt-gammes" });
+      gam.forEach(function (f) { gg.appendChild(boutonExo(f, [f.titre, f.chiffrage + " · avec les notes", f.sujet])); });
+      L.appendChild(gg);
     }
     var I = $("rtImports"); vide(I);
     magasin.imports().forEach(function (f) {
@@ -215,7 +223,7 @@
   // 2. Ouvrir un exercice
   // ------------------------------------------------------------------
   function ficheDe(id) {
-    var l = magasin.livre().concat(magasin.imports());
+    var l = magasin.livre().concat(magasin.gammes(), magasin.imports());
     for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
     return null;
   }
@@ -275,6 +283,7 @@
     var ex = E.ex, f = E.fiche, t = [];
     $("rtTitre").textContent = f.titre || ex.titre || "Exercice";
     if (f.type === "livre") { t.push("Livre Pozzoli" + (f.page ? ", page " + f.page : "")); t.push("exercice n° " + f.num); }
+    else if (f.type === "gamme") t.push("Gamme d'échauffement");
     else { if (ex.compositeur) t.push(ex.compositeur); if (E.brut.parties.length > 1) t.push(ex.nomPartie); }
     t.push("mesure à " + ex.chiffrageDepart);
     t.push(ex.mesures.length + " mesure" + (ex.mesures.length > 1 ? "s" : ""));
@@ -327,7 +336,7 @@
     $("rt").classList.toggle("rt-mode-2", E.mode === 2);
     if (!ex.aHauteurs) {
       msg.push("« Rythme + notes » n'est pas disponible ici : cette partition n'a que le rythme (toutes les notes sont sur la même ligne)." +
-               (E.fiche.type === "livre" ? " Il le sera quand la partition complète de l'exercice aura été ajoutée." : ""));
+               (E.fiche.type === "livre" && magasin.gammes().length ? " Pour nommer les notes, ouvre une des gammes, sous la liste des exercices." : ""));
     } else if (E.mode === 2) {
       msg.push("Appuie au début de chaque note sur la touche de son nom, relâche à la fin." +
                (ex.alterations.length ? " Dièses et bémols de cette partition : " + ex.alterations.map(function (a) { return a.etiquette; }).join(", ") + "." : ""));
@@ -544,7 +553,7 @@
     J = { ecoute: !!ecoute, plages: pl, iPlage: 0, notes: notes, niveau: n, facteur: f, mode: E.mode, bpm: E.bpm, vitesseChangee: false,
           complet: pl.length === 1 && pl[0][0] === 0 && pl[0][1] === ex.mesures.length - 1,
           ouvertes: {}, arrets: {}, reels: {}, fileTemps: [], iNote: 0, surlignee: -1, courant: null, juge: null, robot: robot, aFrappe: false, enDecompte: false, images: 0, retour: null,
-          temoin: null };
+          temoin: null, tDebut: horloge.maintenant(), source: "" };
     if (!ecoute) {
       J.juge = SC.juge({ notes: notes, silences: ex.silences.filter(function (s) { return dans(s.mesure); }), niveau: n, facteur: f, mode: E.mode,
                          exigerAlterations: reglages.exigerAlterations, jugerDurees: E.mode === 2 && reglages.jugerDurees,
@@ -708,6 +717,7 @@
   function surAppui(a) {
     if (C) { C.frappes.push(a.t); if (C.passes >= CAL_ECOUTE) C.comptees++; return; }
     if (E.etat !== "jeu" || !J || !J.juge) return;
+    J.source = a.source || J.source;
     var enMarche = moteur.etat() === "marche", s = enMarche ? moteur.sA(a.t - latS()) : null, c = J.courant;
     if (reglages.sonFrappes) {
       if (J.mode === 2 && a.note) J.arrets[a.cle] = sons.note(null, null, midiPour(a.note, s), 0.28); else sons.frappe(null, instrument(), 0.45);
@@ -965,8 +975,14 @@
     recolore(d);
     if (!d.enregistre) {
       d.enregistre = true;
+      var partiel = run.complet ? null : run.plages.map(function (p) { return nomMesure(p[0]) + (p[1] > p[0] ? "–" + nomMesure(p[1]) : ""); }).join(", ");
       d.record = magasin.ajouteScore(E.fiche.id, run.mode, { score: y.score, etoiles: y.etoiles, precision: y.precisionRythme, notes: y.pctNotes, bpm: run.bpm,
-        niveau: run.niveau.cle, partiel: run.complet ? null : run.plages.map(function (p) { return nomMesure(p[0]) + (p[1] > p[0] ? "–" + nomMesure(p[1]) : ""); }).join(", ") });
+        niveau: run.niveau.cle, partiel: partiel });
+      // suivi : la fiche de l'essai (les essais du robot des tests ne comptent pas, sauf demande)
+      if (RT.suivi && RT.suivi.note && (!run.robot || RT.suivi.avecRobot)) {
+        RT.suivi.note({ fiche: E.fiche, run: run, synthese: y, source: run.robot ? "robot" : run.source, duree: Math.round(horloge.maintenant() - run.tDebut),
+          bpmDepart: E.ex.bpmDepart, plage: partiel || "", mesuresDifficiles: y.difficiles.map(function (m) { return nomMesure(m.mesure); }) });
+      }
     }
     $("rtScore").textContent = y.score;
     var et = $("rtEtoiles"); vide(et);
@@ -1228,6 +1244,10 @@
     if (!(voulu && ouvre(voulu, { mode: mode })) && !(der && ouvre(der)) && livre.length) ouvre(livre.slice().sort(function (a, b) { return a.num - b.num; })[0].id);
     if (E.fiche && E.fiche.type === "import") onglet(true);
     if (/^#mes-partitions/.test(root.location.hash || "")) { onglet(true); $("rtChoix").scrollIntoView({ block: "start" }); }
+    if (RT.suivi && RT.suivi.branche) {
+      RT.suivi.branche({ magasin: magasin, ouvre: ouvre, sons: sons, horloge: horloge, etat: function () { return E.etat; },
+        reglePct: function (p) { if (E.ex) regleBpm(Math.round(E.ex.bpmDepart * p / 100)); } });
+    }
   }
 
   // accès pour les essais automatiques (et pour le dépannage dans la console)

@@ -1,0 +1,632 @@
+/* ==========================================================================
+   Rhythm Trainer — rt-suivi.js  (9/9 : suivi des résultats, conseil, théorie)
+   Chaque essai terminé devient une petite fiche (date, exercice, score, vitesse,
+   écarts…). Les fiches sont gardées sur l'appareil (localStorage) et, quand la
+   page est servie avec une petite base en ligne (Cloudflare : balise
+   <meta name="rt-api">), envoyées aussi là-bas sous un code tiré au hasard.
+   À partir de ces fiches : tuiles, courbes, conseil du jour, fiches de théorie
+   découvertes au fil des exercices.
+   Partie 1 : calculs, sans navigateur (essais : tests/t_suivi.js).
+   Partie 2 : garde et envoi.   Partie 3 : l'écran.
+   ========================================================================== */
+(function (root) {
+  "use strict";
+  var RT = root.RT = root.RT || {};
+  var VERSION = "20261228d", MAX_LOCAL = 1500, REUSSI = 80, VITESSE_PLEINE = 95;
+  var ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+  // ------------------------------------------------------------------
+  // 1. Calculs
+  // ------------------------------------------------------------------
+  function z(v) { return (v < 10 ? "0" : "") + v; }
+  /** jour du calendrier de l'appareil : « 2026-12-28 » */
+  function jourDe(d) { d = d instanceof Date ? d : new Date(d); return isNaN(d) ? "" : d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); }
+  /** nombre de jours de a à b (« AAAA-MM-JJ ») */
+  function joursEntre(a, b) {
+    var A = String(a).split("-"), B = String(b).split("-");
+    return Math.round((Date.UTC(+B[0], +B[1] - 1, +B[2]) - Date.UTC(+A[0], +A[1] - 1, +A[2])) / 86400000);
+  }
+  function jourCourt(j) { var p = String(j).split("-"); return p.length === 3 ? p[2] + "/" + p[1] : j; }
+  function nb(v, min, max, dec) { v = +v; if (!isFinite(v)) return null; v = Math.max(min, Math.min(max, v)); var p = Math.pow(10, dec || 0); return Math.round(v * p) / p; }
+  function txt(v, n) { return typeof v === "string" ? v.slice(0, n) : ""; }
+  function hasard(n) {
+    var o = [], c = root.crypto, i;
+    if (c && c.getRandomValues) { var t = new Uint8Array(n); c.getRandomValues(t); for (i = 0; i < n; i++) o.push(t[i]); }
+    else for (i = 0; i < n; i++) o.push(Math.floor(Math.random() * 256));
+    return o;
+  }
+  function identifiant() { return hasard(8).map(function (b) { return (b < 16 ? "0" : "") + b.toString(16); }).join(""); }
+  /** code de suivi : 20 signes tirés au hasard (100 bits), sans lettres ambiguës */
+  function nouvelleCle() { return hasard(20).map(function (b) { return ALPHABET.charAt(b % 32); }).join(""); }
+  function cleValide(c) { return typeof c === "string" && /^[A-HJ-NP-Z2-9]{20}$/.test(c); }
+  function cleLisible(c) { return cleValide(c) ? c.replace(/(.{5})(?=.)/g, "$1-") : ""; }
+  /** ce que l'élève a tapé ou collé → code, ou "" */
+  function cleSaisie(t) { var c = String(t || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); return cleValide(c) ? c : ""; }
+
+  /** une fiche d'essai remise au propre (types, bornes) ; null si elle est inutilisable */
+  function nettoie(e) {
+    if (!e || typeof e !== "object" || !txt(e.x, 80) || !txt(e.u, 40)) return null;
+    var d = new Date(e.d); if (isNaN(d)) return null;
+    return { u: txt(e.u, 40), d: d.toISOString(), x: txt(e.x, 80), t: txt(e.t, 12), n: e.n == null ? null : nb(e.n, 0, 100000), ti: txt(e.ti, 60),
+             m: e.m === 2 ? 2 : 1, e: txt(e.e, 12), s: nb(e.s, 0, 100), et: nb(e.et, 0, 3), p: nb(e.p, 0, 100, 1), pn: e.pn == null ? null : nb(e.pn, 0, 100, 1),
+             bpm: nb(e.bpm, 1, 400), pct: nb(e.pct, 1, 400), niv: txt(e.niv, 12), c: e.c ? 1 : 0, pl: txt(e.pl, 40), nb: nb(e.nb, 0, 100000),
+             pa: nb(e.pa, 0, 100000), bo: nb(e.bo, 0, 100000), ra: nb(e.ra, 0, 100000), ou: nb(e.ou, 0, 100000), tr: nb(e.tr, 0, 100000),
+             ec: nb(e.ec, -2000, 2000, 1), ea: nb(e.ea, 0, 2000, 1), dif: txt(e.dif, 60), du: nb(e.du, 0, 36000), v: txt(e.v, 16) };
+  }
+  /**
+   * La fiche d'un essai qui vient de finir.
+   * o : { fiche, run : { mode, bpm, niveau, complet }, synthese, source, duree (s), bpmDepart, plage, mesuresDifficiles : [noms], date }
+   */
+  function essaiDe(o) {
+    var y = o.synthese, f = o.fiche, run = o.run;
+    return nettoie({ u: identifiant(), d: (o.date || new Date()).toISOString(), x: f.id, t: f.type, n: f.num, ti: f.type === "import" ? f.titre : "",
+      m: run.mode, e: o.source || "", s: y.score, et: y.etoiles, p: y.precisionRythme, pn: y.pctNotes, bpm: run.bpm,
+      pct: o.bpmDepart > 0 ? Math.round(100 * run.bpm / o.bpmDepart) : 100, niv: run.niveau && run.niveau.cle, c: run.complet ? 1 : 0, pl: o.plage || "",
+      nb: y.notes, pa: y.parfaits, bo: y.bons, ra: y.rates, ou: y.oubliees, tr: y.enTrop, ec: y.ecartMoyenMs, ea: y.ecartAbsMoyenMs,
+      dif: (o.mesuresDifficiles || []).join(","), du: o.duree, v: VERSION });
+  }
+  function tries(essais) { return essais.slice().sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; }); }
+
+  /** par exercice : nombre d'essais, meilleur score sur l'exercice entier, réussi ou non. Réussi = 80 au moins, en entier, à pleine vitesse. */
+  function parExercice(essais) {
+    var o = {};
+    tries(essais).forEach(function (e) {
+      var X = o[e.x] || (o[e.x] = { id: e.x, n: 0, complets: 0, meilleur: null, meilleurPct: 0, reussi: false, reussiLe: "", lent: 0, dernier: null, mode2: 0 });
+      X.n++; X.dernier = e; if (e.m === 2) X.mode2++;
+      if (!e.c) return;
+      X.complets++;
+      if (X.meilleur == null || e.s > X.meilleur) { X.meilleur = e.s; X.meilleurPct = e.pct; }
+      if (e.s >= REUSSI && e.pct >= VITESSE_PLEINE) { if (!X.reussi) { X.reussi = true; X.reussiLe = jourDe(e.d); } }
+      else if (e.s >= REUSSI) X.lent = Math.max(X.lent, e.pct);
+    });
+    return o;
+  }
+  /** par jour : [{ jour, n, moyenne, meilleur, minutes }], du plus ancien au plus récent */
+  function parJour(essais) {
+    var o = {}, ordre = [];
+    tries(essais).forEach(function (e) {
+      var j = jourDe(e.d), J = o[j];
+      if (!J) { J = o[j] = { jour: j, n: 0, somme: 0, meilleur: 0, secondes: 0 }; ordre.push(j); }
+      J.n++; J.somme += e.s; J.meilleur = Math.max(J.meilleur, e.s); J.secondes += e.du || 0;
+    });
+    return ordre.sort().map(function (j) { var J = o[j]; return { jour: j, n: J.n, moyenne: Math.round(J.somme / J.n), meilleur: J.meilleur, minutes: Math.round(J.secondes / 60) }; });
+  }
+  /** jours de pratique de suite, en comptant aujourd'hui (ou hier, si rien n'a encore été joué aujourd'hui) */
+  function serie(essais, auj) {
+    var jours = {}, a = jourDe(auj || new Date()), n = 0;
+    essais.forEach(function (e) { jours[jourDe(e.d)] = 1; });
+    var d = new Date(a + "T12:00:00");
+    if (!jours[a]) d.setDate(d.getDate() - 1);
+    while (jours[jourDe(d)]) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  function moyenne(l) { return l.length ? l.reduce(function (a, b) { return a + b; }, 0) / l.length : null; }
+
+  /** les chiffres des tuiles */
+  function resume(essais, catalogue, auj) {
+    var E = tries(essais), a = jourDe(auj || new Date()), X = parExercice(E);
+    var sem = E.filter(function (e) { var k = joursEntre(jourDe(e.d), a); return k >= 0 && k < 7; });
+    var ids = {}; (catalogue || []).forEach(function (c) { ids[c.id] = 1; });
+    var reussis = Object.keys(X).filter(function (id) { return X[id].reussi && (!catalogue || ids[id]); }).length;
+    var juges = E.filter(function (e) { return e.pa + e.bo + e.ra >= 4 && e.ea != null; });
+    var r10 = juges.slice(-10).map(function (e) { return e.ea; }), p10 = juges.slice(-20, -10).map(function (e) { return e.ea; });
+    return { essais: E.length, serie: serie(E, auj), dernierJour: E.length ? jourDe(E[E.length - 1].d) : "", depuis: E.length ? joursEntre(jourDe(E[E.length - 1].d), a) : null,
+             semaine: sem.length, minutesSemaine: Math.round(sem.reduce(function (s, e) { return s + (e.du || 0); }, 0) / 60),
+             reussis: reussis, total: catalogue ? catalogue.length : null,
+             ecart: r10.length >= 3 ? Math.round(moyenne(r10)) : null, ecartAvant: p10.length >= 5 ? Math.round(moyenne(p10)) : null };
+  }
+
+  function nomExo(c) { return !c ? "cet exercice" : c.type === "livre" ? "le n° " + c.num : "« " + c.titre + " »"; }
+  function auExo(c) { return !c ? "à cet exercice" : c.type === "livre" ? "au n° " + c.num : "à « " + c.titre + " »"; }
+  function duExo(c) { return !c ? "de cet exercice" : c.type === "livre" ? "du n° " + c.num : "de « " + c.titre + " »"; }
+  /**
+   * Le conseil du jour, par règles simples (aucune intelligence artificielle).
+   * catalogue : exercices dans l'ordre du travail [{ id, type, num, titre, sujet }]
+   * → { titre, texte, exo : id à ouvrir | null, pct : vitesse conseillée en % | null, plus : [phrases] }
+   */
+  function conseil(essais, catalogue, auj) {
+    var E = tries(essais), C = catalogue || [], parId = {}, plus = [];
+    C.forEach(function (c) { parId[c.id] = c; });
+    if (!E.length) {
+      return { titre: "Pour commencer", exo: C.length ? C[0].id : null, pct: 75, plus: [],
+               texte: "Ouvre " + nomExo(C[0]) + ", écoute-le une fois (« Écouter »), puis joue-le lentement. Tes résultats et tes progrès s'afficheront ici." };
+    }
+    var X = parExercice(E), a = jourDe(auj || new Date()), der = E[E.length - 1], S = X[der.x], fiche = parId[der.x], r = { titre: "", texte: "", exo: der.x, pct: null, plus: plus };
+    var surLui = E.filter(function (e) { return e.x === der.x; }), trois = surLui.slice(-3), m3 = Math.round(moyenne(trois.map(function (e) { return e.s; })));
+    var dif = der.dif ? der.dif.split(",").slice(0, 3) : [];
+    function suivant() {
+      var k = C.indexOf(fiche), i;
+      for (i = k + 1; i < C.length; i++) if (C[i].type === (fiche ? fiche.type : C[i].type) && !(X[C[i].id] && X[C[i].id].reussi)) return C[i];
+      for (i = 0; i < C.length; i++) if (!(X[C[i].id] && X[C[i].id].reussi)) return C[i];
+      return null;
+    }
+    if (S.reussi) {
+      var s = suivant();
+      if (s) { r.titre = "Exercice suivant"; r.exo = s.id; r.texte = "Bravo : " + nomExo(fiche) + " est réussi (meilleur score " + S.meilleur + "). Passe " + auExo(s) + (s.sujet ? " : " + s.sujet + "." : "."); }
+      else { r.titre = "Tout est réussi"; r.exo = null; r.texte = "Tous les exercices de la liste sont réussis. Monte la tolérance sur « Strict », ou ouvre une partition à toi."; }
+    } else if (S.lent) {
+      r.titre = "Monte la vitesse"; r.pct = S.lent < 70 ? 75 : 100;
+      r.texte = "Réussi à " + S.lent + " % de la vitesse. Rejoue " + nomExo(fiche) + " à " + r.pct + " % : il sera validé à pleine vitesse.";
+    } else if (!S.complets) {
+      r.titre = "Joue-le en entier";
+      r.texte = "Tu as travaillé des mesures " + duExo(fiche) + ". Joue-le maintenant du début à la fin : il faut " + REUSSI + " sur l'exercice entier pour le réussir.";
+    } else if (m3 < 60) {
+      r.titre = "Plus lentement"; r.pct = der.pct > 80 ? 75 : der.pct > 55 ? 50 : null;
+      r.texte = "Les derniers essais sur " + nomExo(fiche) + " sont difficiles (moyenne " + m3 + ")." + (r.pct ? " Ralentis à " + r.pct + " %." : " Reste à cette vitesse.") +
+                (dif.length ? " Travaille d'abord " + (dif.length > 1 ? "les mesures " : "la mesure ") + dif.join(", ") + ", avec « Rejouer les mesures difficiles »." : "");
+    } else {
+      r.titre = "Tu y es presque";
+      r.texte = "Moyenne " + m3 + " sur " + nomExo(fiche) + " : il faut " + REUSSI + " pour le réussir." +
+                (dif.length ? " Rejoue " + (dif.length > 1 ? "les mesures " : "la mesure ") + dif.join(", ") + ", puis l'exercice entier." : " Encore un essai en entier, bien régulier.");
+    }
+    // remarques en plus, au plus deux
+    var juges = E.filter(function (e) { return e.pa + e.bo + e.ra >= 6 && e.ec != null; }).slice(-5);
+    if (juges.length >= 3) {
+      var biais = Math.round(moyenne(juges.map(function (e) { return e.ec; })));
+      if (biais >= 25) plus.push("En moyenne, tu frappes " + biais + " ms trop tard : anticipe un peu, ou refais le réglage de l'appareil (Réglages, « Mesurer »).");
+      else if (biais <= -25) plus.push("En moyenne, tu frappes " + (-biais) + " ms trop tôt : laisse venir le temps, respire.");
+    }
+    var rec = E.slice(-3), notes = rec.reduce(function (s, e) { return s + (e.nb || 0); }, 0);
+    if (notes >= 12) {
+      if (rec.reduce(function (s, e) { return s + (e.ou || 0); }, 0) / notes >= 0.15) plus.push("Beaucoup de notes oubliées : écoute d'abord l'exercice (« Écouter ») en suivant la partition du doigt.");
+      else if (rec.reduce(function (s, e) { return s + (e.tr || 0); }, 0) / notes >= 0.15) plus.push("Des frappes en trop : pense aux silences et aux notes tenues.");
+    }
+    var vieux = null;
+    Object.keys(X).forEach(function (id) {
+      var x = X[id]; if (!x.reussi || !parId[id] || id === r.exo) return;
+      var k = joursEntre(jourDe(x.dernier.d), a);
+      if (k >= 7 && (!vieux || k > vieux.k)) vieux = { id: id, k: k };
+    });
+    if (vieux) { plus.push("Révision : rejoue " + nomExo(parId[vieux.id]) + ", pas joué depuis " + vieux.k + " jours."); r.revision = vieux.id; }
+    var depuis = joursEntre(jourDe(der.d), a), ser = serie(E, auj);
+    if (depuis >= 3) plus.unshift("Dernier essai il y a " + depuis + " jours. Reprends par cinq minutes sur un exercice déjà réussi.");
+    else if (ser >= 3) plus.push(ser + " jours de suite : continue !");
+    if (!E.some(function (e) { return e.m === 2; }) && Object.keys(X).filter(function (id) { return X[id].reussi; }).length >= 3 && C.some(function (c) { return c.type === "gamme"; }))
+      plus.push("Essaie aussi « Rythme + notes » avec une gamme : nommer les notes en rythme, c'est le vrai solfège.");
+    r.plus = plus.slice(0, 2);
+    return r;
+  }
+
+  /**
+   * Les fiches de théorie, avec leur état : ouverte (découverte) ou à venir.
+   * Découverte : fiche de base, ou sujet d'un exercice déjà joué, ou sujet de l'exercice conseillé.
+   * → [{ fiche, ouverte, lue, des : "à partir du n° 20" }], et la fiche à mettre en avant (celle du conseil, sinon la plus récente non lue)
+   */
+  function theorie(fiches, essais, catalogue, exoConseille, lues) {
+    var joues = {}, vus = lues || {}, mode2 = essais.some(function (e) { return e.m === 2; });
+    essais.forEach(function (e) { joues[e.x] = 1; });
+    function touche(f, c) {
+      if (!f.mots || !c) return false;
+      // le sujet d'un exercice est une liste (« doubles croches, liaisons ») : on compare élément par élément (« croches » ≠ « doubles croches »)
+      var sujets = String(c.sujet || "").toLowerCase().split(/\s*,\s*/), ch = c.chiffrage || "";
+      return f.mots.some(function (m) { m = m.toLowerCase(); return m.indexOf("/") > 0 ? ch === m : sujets.some(function (x) { return x === m || x.indexOf(m + " ") === 0; }); });
+    }
+    var liste = (fiches || []).map(function (f) {
+      var premier = null, ouverte = !!f.base || (f.mode2 && mode2 && !f.mots && !f.livreComplet) ||
+                                    (!!f.livreComplet && essais.some(function (e) { return e.m === 2 && e.t === "livre"; }));
+      (catalogue || []).forEach(function (c) {
+        if (!touche(f, c)) return;
+        if (!premier) premier = c;
+        if (joues[c.id] || c.id === exoConseille) ouverte = ouverte || !f.mode2 || mode2;
+      });
+      return { fiche: f, ouverte: ouverte, lue: !!vus[f.id], des: premier ? (premier.type === "livre" ? "à partir du n° " + premier.num : "avec « " + premier.titre + " »")
+                     : f.livreComplet ? "avec « Rythme + notes » sur un exercice du livre" : f.mode2 ? "avec le mode « Rythme + notes »" : "" };
+    });
+    var enAvant = null, cons = null;
+    (catalogue || []).forEach(function (c) { if (c.id === exoConseille) cons = c; });
+    liste.forEach(function (x) { if (x.ouverte && !x.fiche.base && touche(x.fiche, cons) && (!enAvant || !x.lue)) enAvant = enAvant && !enAvant.lue ? enAvant : x; });
+    if (!enAvant) liste.forEach(function (x) { if (x.ouverte && !x.lue && !enAvant) enAvant = x; });
+    return { liste: liste, enAvant: enAvant, ouvertes: liste.filter(function (x) { return x.ouverte; }).length };
+  }
+
+  /** points des deux courbes : les derniers essais (score de chacun) et le nombre d'exercices réussis, jour après jour */
+  function courbes(essais, n) {
+    var E = tries(essais), der = E.slice(-(n || 30)), X = {}, cumul = [], parJ = {};
+    E.forEach(function (e) {
+      if (!e.c || e.s < REUSSI || e.pct < VITESSE_PLEINE || X[e.x]) return;
+      X[e.x] = 1; var j = jourDe(e.d); parJ[j] = (parJ[j] || 0) + 1;
+    });
+    var total = 0;
+    parJour(E).forEach(function (J) { total += parJ[J.jour] || 0; cumul.push({ jour: J.jour, reussis: total, essais: J.n }); });
+    return { scores: der.map(function (e, k) { return { k: E.length - der.length + k + 1, score: e.s, jour: jourDe(e.d), exo: e.x, type: e.t, num: e.n, titre: e.ti, pct: e.pct, complet: !!e.c, mode: e.m }; }),
+             reussis: cumul };
+  }
+
+  // ------------------------------------------------------------------
+  // 2. Garde sur l'appareil et envoi vers la base en ligne
+  // ------------------------------------------------------------------
+  /**
+   * opts : { stockage (getItem / setItem), api : adresse de l'API (« /api ») ou "" , fetch }
+   * Rien n'est envoyé si api est vide : tout reste sur l'appareil.
+   */
+  function cree(opts) {
+    opts = opts || {};
+    var S = opts.stockage || null, api = opts.api || "", va = opts.fetch || (root.fetch ? root.fetch.bind(root) : null);
+    var etat = { v: 1, cle: "", essais: [], aEnvoyer: [], apres: 0, lues: {}, votes: {} }, enCours = null, dernierEnvoi = { ok: null, quand: 0, erreur: "" }, ecoute = [];
+    function charge() {
+      try {
+        var b = S && S.getItem("rt.suivi"), o = b ? JSON.parse(b) : null;
+        if (o && typeof o === "object") {
+          etat.cle = cleValide(o.cle) ? o.cle : ""; etat.apres = +o.apres || 0;
+          etat.essais = (Array.isArray(o.essais) ? o.essais : []).map(nettoie).filter(Boolean);
+          var la = {}; etat.essais.forEach(function (e) { la[e.u] = 1; });
+          etat.aEnvoyer = (Array.isArray(o.aEnvoyer) ? o.aEnvoyer : []).filter(function (u) { return la[u]; });
+          etat.lues = o.lues && typeof o.lues === "object" ? o.lues : {}; etat.votes = o.votes && typeof o.votes === "object" ? o.votes : {};
+        }
+      } catch (e) { /* données illisibles : on repart de zéro */ }
+      if (!etat.cle) { etat.cle = nouvelleCle(); garde(); }
+    }
+    function garde() {
+      if (!S) return false;
+      try { S.setItem("rt.suivi", JSON.stringify(etat)); return true; }
+      catch (e) {                                             // plus de place : on enlève les plus anciens essais déjà envoyés
+        etat.essais = etat.essais.slice(-Math.floor(etat.essais.length / 2));
+        try { S.setItem("rt.suivi", JSON.stringify(etat)); return true; } catch (e2) { return false; }
+      }
+    }
+    function previent() { ecoute.forEach(function (f) { try { f(); } catch (e) { /* un écran en panne ne bloque pas la garde */ } }); }
+    function ajoute(e) {
+      e = nettoie(e); if (!e) return null;
+      if (etat.essais.some(function (x) { return x.u === e.u; })) return e;
+      etat.essais.push(e); etat.aEnvoyer.push(e.u);
+      if (etat.essais.length > MAX_LOCAL) etat.essais = etat.essais.slice(-MAX_LOCAL);
+      garde(); previent(); synchronise();
+      return e;
+    }
+    function json(r) { return r.json().then(function (o) { if (!r.ok) throw new Error(o && o.error ? o.error : "erreur " + r.status); return o; }); }
+    /** envoie ce qui attend, puis lit ce que la base a reçu d'un autre appareil qui porte le même code */
+    function synchronise() {
+      if (!api || !va) return Promise.resolve(false);
+      if (enCours) return enCours;
+      var lot = etat.aEnvoyer.slice(0, 40), parU = {};
+      etat.essais.forEach(function (e) { parU[e.u] = e; });
+      var corps = lot.map(function (u) { return parU[u]; }).filter(Boolean);
+      var p = corps.length ? va(api + "/essais", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cle: etat.cle, essais: corps }) }).then(json)
+                           : Promise.resolve(null);
+      enCours = p.then(function () {
+        etat.aEnvoyer = etat.aEnvoyer.filter(function (u) { return lot.indexOf(u) < 0; });
+        return va(api + "/essais?cle=" + etat.cle + "&apres=" + etat.apres, { cache: "no-store" }).then(json);
+      }).then(function (o) {
+        var la = {}, neufs = 0;
+        etat.essais.forEach(function (e) { la[e.u] = 1; });
+        (o.essais || []).forEach(function (e) { e = nettoie(e); if (e && !la[e.u]) { etat.essais.push(e); la[e.u] = 1; neufs++; } });
+        if (o.dernier > etat.apres) etat.apres = o.dernier;
+        etat.essais = tries(etat.essais).slice(-MAX_LOCAL);
+        dernierEnvoi = { ok: true, quand: Date.now(), erreur: "" };
+        garde(); enCours = null; previent();
+        if (etat.aEnvoyer.length || o.reste) return synchronise();          // il en reste à envoyer ou à lire
+        return true;
+      }).catch(function (e) {
+        dernierEnvoi = { ok: false, quand: Date.now(), erreur: String(e && e.message ? e.message : e).slice(0, 120) };
+        enCours = null; previent();
+        return false;
+      });
+      return enCours;
+    }
+    /** prendre le code d'un autre appareil : les essais de celui-ci partent sous ce code, ceux de l'autre arrivent */
+    function regleCle(c) {
+      c = cleSaisie(c); if (!c) return false;
+      if (c !== etat.cle) { etat.cle = c; etat.apres = 0; etat.aEnvoyer = etat.essais.map(function (e) { return e.u; }); garde(); previent(); synchronise(); }
+      return true;
+    }
+    function message(texte) {
+      texte = String(texte || "").trim().slice(0, 1000);
+      if (!texte) return Promise.resolve(false);
+      if (!api || !va) return Promise.resolve(false);
+      return va(api + "/messages", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cle: etat.cle, texte: texte }) }).then(json)
+        .then(function () { return true; }, function () { return false; });
+    }
+    function marqueLue(id) { if (!etat.lues[id]) { etat.lues[id] = 1; garde(); } }
+    function vote(id) { if (etat.votes[id]) return Promise.resolve(false); etat.votes[id] = 1; garde(); return message("vote : " + id); }
+    charge();
+    return { essais: function () { return etat.essais.slice(); }, ajoute: ajoute, synchronise: synchronise, cle: function () { return etat.cle; }, regleCle: regleCle,
+             enLigne: function () { return !!api; }, attente: function () { return etat.aEnvoyer.length; }, envoi: function () { return dernierEnvoi; },
+             message: message, lues: function () { return etat.lues; }, marqueLue: marqueLue, votes: function () { return etat.votes; }, vote: vote,
+             surChangement: function (f) { ecoute.push(f); } };
+  }
+
+  RT.suivi = { VERSION: VERSION, REUSSI: REUSSI, jourDe: jourDe, joursEntre: joursEntre, nettoie: nettoie, essaiDe: essaiDe, parExercice: parExercice, parJour: parJour,
+               serie: serie, resume: resume, conseil: conseil, theorie: theorie, courbes: courbes, nouvelleCle: nouvelleCle, cleValide: cleValide, cleLisible: cleLisible,
+               cleSaisie: cleSaisie, cree: cree };
+  if (typeof module !== "undefined" && module.exports) module.exports = RT.suivi;
+
+  // ------------------------------------------------------------------
+  // 3. L'écran
+  // ------------------------------------------------------------------
+  var doc = root.document;
+  if (!doc || !doc.getElementById || !doc.getElementById("rtSuivi")) return;
+  function $(id) { return doc.getElementById(id); }
+  function el(nom, attrs, contenu) {
+    var e = doc.createElement(nom), k;
+    if (attrs) for (k in attrs) if (attrs[k] != null && attrs[k] !== false) e.setAttribute(k, attrs[k] === true ? "" : attrs[k]);
+    if (contenu != null) (Array.isArray(contenu) ? contenu : [contenu]).forEach(function (c) { if (c != null) e.appendChild(typeof c === "string" ? doc.createTextNode(c) : c); });
+    return e;
+  }
+  function vide(e) { while (e.firstChild) e.removeChild(e.firstChild); }
+  var NS = "http://www.w3.org/2000/svg";
+  function svg(nom, attrs) { var e = doc.createElementNS(NS, nom), k; for (k in attrs) e.setAttribute(k, attrs[k]); return e; }
+
+  var A = null;        // ce que l'application prête : { magasin, ouvre, reglePct, sons, horloge, etat }
+  var G = null;        // garde des essais
+  var catalogue = [];
+
+  function construitCatalogue() {
+    var L = A.magasin.livre().slice().sort(function (a, b) { return a.num - b.num; });
+    catalogue = L.concat(A.magasin.gammes());
+  }
+  function nomDe(id) {
+    for (var i = 0; i < catalogue.length; i++) if (catalogue[i].id === id) return catalogue[i].type === "livre" ? "n° " + catalogue[i].num : catalogue[i].titre;
+    var I = A.magasin.imports();
+    for (i = 0; i < I.length; i++) if (I[i].id === id) return I[i].titre;
+    return "";
+  }
+  /** nom d'un essai sur la courbe : celui de l'exercice s'il est connu ici, sinon ce que la fiche de l'essai en dit (essai fait sur un autre appareil) */
+  function nomEssai(p) { return nomDe(p.exo) || p.titre || (p.type === "livre" && p.num != null ? "n° " + p.num : "une partition"); }
+  function quandTxt(k) { return k == null ? "" : k <= 0 ? "aujourd'hui" : k === 1 ? "hier" : "il y a " + k + " jours"; }
+
+  // ---------------------------------------------------------------- conseil et tuiles
+  function dessineConseil(E) {
+    var c = conseil(E, catalogue, new Date()), B = $("rtConseil");
+    vide(B);
+    B.appendChild(el("p", { class: "rt-conseil-titre" }, c.titre));
+    B.appendChild(el("p", { class: "rt-conseil-texte" }, c.texte));
+    c.plus.forEach(function (p) { B.appendChild(el("p", { class: "rt-note" }, p)); });
+    var actions = el("div", { class: "rt-actions" });
+    if (c.exo && nomDe(c.exo)) {                              // un exercice que cet appareil n'a pas (partition importée ailleurs) : pas de bouton
+      var b = el("button", { type: "button", class: "rt-btn rt-principal", id: "rtConseilOuvrir" }, "Ouvrir " + nomDe(c.exo) + (c.pct ? " à " + c.pct + " %" : ""));
+      b.addEventListener("click", function () { if (A.ouvre(c.exo)) { if (c.pct) A.reglePct(c.pct); $("rtAtelier").scrollIntoView({ behavior: "smooth", block: "start" }); } });
+      actions.appendChild(b);
+    }
+    if (c.revision && nomDe(c.revision)) {
+      var r = el("button", { type: "button", class: "rt-btn", id: "rtConseilRevision" }, "Réviser " + nomDe(c.revision));
+      r.addEventListener("click", function () { if (A.ouvre(c.revision)) $("rtAtelier").scrollIntoView({ behavior: "smooth", block: "start" }); });
+      actions.appendChild(r);
+    }
+    if (actions.firstChild) B.appendChild(actions);
+    return c;
+  }
+  function tuile(valeur, nom, sous) {
+    return el("div", { class: "rt-tuile" }, [el("span", { class: "rt-tuile-nom" }, nom), el("b", { class: "rt-tuile-valeur" }, valeur), sous ? el("span", { class: "rt-tuile-sous" }, sous) : null]);
+  }
+  function dessineTuiles(E) {
+    var T = $("rtTuiles"), r = resume(E, catalogue, new Date());
+    vide(T); T.hidden = !E.length;
+    if (!E.length) return;
+    T.appendChild(tuile(String(r.serie), r.serie > 1 ? "jours de suite" : "jour de suite", "dernier essai : " + quandTxt(r.depuis)));
+    T.appendChild(tuile(String(r.semaine), "essais en 7 jours", r.minutesSemaine ? "environ " + r.minutesSemaine + " min de jeu" : r.essais + " en tout"));
+    T.appendChild(tuile(String(r.reussis), r.reussis > 1 ? "exercices réussis" : "exercice réussi", r.total ? "sur " + r.total + " (80 au moins, en entier)" : ""));
+    var d = r.ecart != null && r.ecartAvant != null ? r.ecartAvant - r.ecart : null;
+    T.appendChild(tuile(r.ecart == null ? "–" : r.ecart + " ms", "écart moyen",
+      r.ecart == null ? "après 3 essais" : d == null || Math.abs(d) < 2 ? "sur tes 10 derniers essais" : d > 0 ? "▼ " + d + " ms de mieux qu'avant" : "▲ " + (-d) + " ms de plus qu'avant"));
+  }
+
+  // ---------------------------------------------------------------- courbes
+  /**
+   * Une courbe (une seule série) : trait de 2 px, points de 8 px cerclés du fond, lignes de repère fines, valeur écrite au bout,
+   * repère pointillé facultatif, réticule et bulle au survol ou au clavier, et le tableau des chiffres dessous.
+   * o : { titre, points : [{ y, x : étiquette courte, info : texte de la bulle }], yMax, pas : [graduations], repere : { y, nom }, escalier, unite }
+   */
+  function courbe(hote, o) {
+    var bloc = el("figure", { class: "rt-courbe" });
+    bloc.appendChild(el("figcaption", null, o.titre));
+    hote.appendChild(bloc);
+    var P = o.points, L = Math.max(260, Math.round(hote.clientWidth || 320)), H = 190, mg = { g: 34, d: 46, h: 12, b: 26 };
+    var lw = L - mg.g - mg.d, lh = H - mg.h - mg.b, n = P.length;
+    function X(k) { return mg.g + (n <= 1 ? lw / 2 : lw * k / (n - 1)); }
+    function Y(v) { return mg.h + lh * (1 - v / o.yMax); }
+    var s = svg("svg", { viewBox: "0 0 " + L + " " + H, width: L, height: H, role: "img", tabindex: "0", "aria-label": o.titre + " : " + n + " points. Les chiffres sont dans le tableau sous la courbe." });
+    o.pas.forEach(function (v) {
+      s.appendChild(svg("line", { x1: mg.g, x2: mg.g + lw, y1: Y(v), y2: Y(v), class: "rt-cv-grille" }));
+      var t = svg("text", { x: mg.g - 6, y: Y(v) + 4, class: "rt-cv-axe", "text-anchor": "end" }); t.textContent = String(v); s.appendChild(t);
+    });
+    // étiquettes du bas : la première, la dernière, et quelques-unes entre les deux si elles tiennent
+    var maxEt = Math.max(2, Math.floor(lw / 64)), saut = Math.max(1, Math.ceil((n - 1) / (maxEt - 1)));
+    P.forEach(function (p, k) {
+      if (!(k === 0 || k === n - 1 || (k % saut === 0 && X(n - 1) - X(k) >= 64 && X(k) - X(0) >= 48))) return;      // jamais deux dates qui se touchent
+      var t = svg("text", { x: X(k), y: H - 8, class: "rt-cv-axe", "text-anchor": k === 0 && n > 1 ? "start" : k === n - 1 && n > 1 ? "end" : "middle" }); t.textContent = p.x; s.appendChild(t);
+    });
+    if (o.repere) {
+      s.appendChild(svg("line", { x1: mg.g, x2: mg.g + lw, y1: Y(o.repere.y), y2: Y(o.repere.y), class: "rt-cv-repere" }));
+      var tr = svg("text", { x: mg.g + lw + 6, y: Y(o.repere.y) + 4, class: "rt-cv-axe" }); tr.textContent = o.repere.nom; s.appendChild(tr);
+    }
+    var d = "", aire = "";
+    P.forEach(function (p, k) {
+      var x = X(k), y = Y(p.y);
+      if (o.escalier && k > 0) d += " L" + x + " " + Y(P[k - 1].y);
+      d += (k ? " L" : "M") + x + " " + y;
+    });
+    if (n > 1) { aire = d + " L" + X(n - 1) + " " + Y(0) + " L" + X(0) + " " + Y(0) + " Z"; s.appendChild(svg("path", { d: aire, class: "rt-cv-aire" })); s.appendChild(svg("path", { d: d, class: "rt-cv-trait" })); }
+    var marques = P.map(function (p, k) { var c = svg("circle", { cx: X(k), cy: Y(p.y), r: n > 24 ? 3 : 4, class: "rt-cv-point" }); s.appendChild(c); return c; });
+    if (n) {                                                  // la valeur du dernier point, écrite au bout (jamais sur le repère)
+      var yf = Y(P[n - 1].y) + 4; if (o.repere && Math.abs(yf - (Y(o.repere.y) + 4)) < 13) yf += yf > Y(o.repere.y) + 4 ? 13 : -13;
+      var tf = svg("text", { x: mg.g + lw + 6, y: Math.max(12, yf), class: "rt-cv-valeur" }); tf.textContent = P[n - 1].y + (o.unite || ""); s.appendChild(tf);
+    }
+    var fil = svg("line", { x1: 0, x2: 0, y1: mg.h, y2: mg.h + lh, class: "rt-cv-fil", visibility: "hidden" }); s.appendChild(fil);
+    var cadre = el("div", { class: "rt-cv-cadre" }, [s]), bulle = el("div", { class: "rt-cv-bulle", hidden: true });
+    cadre.appendChild(bulle); bloc.appendChild(cadre);
+    var courant = -1;
+    function montre(k) {
+      if (k < 0 || k >= n) { fil.setAttribute("visibility", "hidden"); bulle.hidden = true; marques.forEach(function (m) { m.classList.remove("rt-cv-vu"); }); courant = -1; return; }
+      courant = k;
+      fil.setAttribute("x1", X(k)); fil.setAttribute("x2", X(k)); fil.setAttribute("visibility", "visible");
+      marques.forEach(function (m, i) { m.classList.toggle("rt-cv-vu", i === k); });
+      vide(bulle); bulle.appendChild(el("b", null, P[k].y + (o.unite || ""))); bulle.appendChild(el("span", null, P[k].info));
+      bulle.hidden = false;
+      var bx = Math.min(L - bulle.offsetWidth - 4, Math.max(4, X(k) - bulle.offsetWidth / 2));
+      bulle.style.left = bx + "px"; bulle.style.top = Math.max(0, Y(P[k].y) - bulle.offsetHeight - 12) + "px";
+    }
+    function plusProche(ev) {
+      var r = s.getBoundingClientRect(), x = (ev.clientX - r.left) * (L / (r.width || L)), k = n <= 1 ? 0 : Math.round((x - mg.g) / lw * (n - 1));
+      return Math.max(0, Math.min(n - 1, k));
+    }
+    s.addEventListener("pointermove", function (ev) { if (n) montre(plusProche(ev)); });
+    s.addEventListener("pointerdown", function (ev) { if (n) montre(plusProche(ev)); });
+    s.addEventListener("pointerleave", function () { montre(-1); });
+    s.addEventListener("blur", function () { montre(-1); });
+    s.addEventListener("focus", function () { if (n && courant < 0) montre(n - 1); });
+    s.addEventListener("keydown", function (ev) {
+      if (!n) return;
+      if (ev.key === "ArrowLeft") { montre(Math.max(0, (courant < 0 ? n : courant) - 1)); ev.preventDefault(); }
+      else if (ev.key === "ArrowRight") { montre(Math.min(n - 1, courant + 1)); ev.preventDefault(); }
+      else if (ev.key === "Escape") montre(-1);
+    });
+    // le tableau des chiffres : tout ce que montre la bulle se lit aussi ici
+    var corps = el("tbody");
+    P.forEach(function (p) { corps.appendChild(el("tr", null, [el("td", null, p.x), el("td", null, p.y + (o.unite || "")), el("td", null, p.info)])); });
+    bloc.appendChild(el("details", { class: "rt-cv-table" }, [el("summary", null, "Voir les chiffres"),
+      el("table", null, [el("thead", null, el("tr", null, [el("th", null, o.colonnes[0]), el("th", null, o.colonnes[1]), el("th", null, o.colonnes[2])])), corps])]));
+  }
+  function dessineCourbes(E) {
+    var C = $("rtCourbesCorps");
+    vide(C);
+    if (!$("rtCourbes").open) return;
+    var c = courbes(E, 30);
+    if (c.scores.length < 2) { C.appendChild(el("p", { class: "rt-note" }, "Les courbes apparaîtront après deux essais.")); return; }
+    courbe(C, { titre: "Score de tes " + c.scores.length + " derniers essais (sur 100)", yMax: 100, pas: [0, 25, 50, 75, 100], repere: { y: REUSSI, nom: "réussi" },
+      colonnes: ["Essai", "Score", "Détail"],
+      points: c.scores.map(function (p) {
+        return { y: p.score, x: jourCourt(p.jour), info: nomEssai(p) + " · " + jourCourt(p.jour) + " · vitesse " + p.pct + " %" +
+                 (p.complet ? "" : " · une partie") + (p.mode === 2 ? " · avec les notes" : "") };
+      }) });
+    var R = c.reussis, max = Math.max(4, R.length ? R[R.length - 1].reussis : 0), pas = Math.max(1, Math.ceil(max / 4)), grad = [];
+    for (var v = 0; v <= max + pas - 1; v += pas) grad.push(v);
+    courbe(C, { titre: "Exercices réussis, jour après jour", yMax: grad[grad.length - 1], pas: grad, escalier: true, colonnes: ["Jour", "Réussis en tout", "Détail"],
+      points: R.map(function (J) { return { y: J.reussis, x: jourCourt(J.jour), info: jourCourt(J.jour) + " · " + J.essais + " essai" + (J.essais > 1 ? "s" : "") + " ce jour-là" }; }) });
+  }
+
+  // ---------------------------------------------------------------- théorie
+  var jouee = 0;
+  /** fait entendre le rythme d'une fiche : un clic sur chaque temps, un coup de bois sur chaque note, deux fois de suite */
+  function joueGrille(g, cases) {
+    if (!A.sons || A.etat() !== "repos") return;
+    var jeton = ++jouee, parTemps = g.div, nbCases = g.lib.length, temps = Math.max(0.5, 60 / (parTemps >= 5 ? 44 : parTemps >= 4 ? 54 : 66)), dc = temps / parTemps;
+    A.sons.pret(3000).then(function () {
+      if (jeton !== jouee) return;
+      var t0 = A.horloge.maintenant() + 0.35;
+      for (var tour = 0; tour < 2; tour++) {
+        var base = t0 + tour * nbCases * dc;
+        for (var c = 0; c < nbCases; c += parTemps) A.sons.clic(base + c * dc, (g.fort || [0]).indexOf(c) >= 0, 0.3);
+        g.notes.forEach(function (nt) { A.sons.frappe(base + nt[0] * dc, "bois", 0.6); });
+        g.notes.forEach(function (nt) {
+          root.setTimeout(function () {
+            if (jeton !== jouee) return;
+            cases.forEach(function (x) { x.classList.remove("rt-g-actif"); });
+            if (cases[nt[0]]) cases[nt[0]].classList.add("rt-g-actif");
+          }, Math.max(0, (base + nt[0] * dc - A.horloge.maintenant()) * 1000));
+        });
+      }
+      root.setTimeout(function () { if (jeton === jouee) cases.forEach(function (x) { x.classList.remove("rt-g-actif"); }); }, (t0 + 2 * nbCases * dc - A.horloge.maintenant()) * 1000 + 250);
+    });
+  }
+  function carteTheorie(x, ouverte) {
+    var f = x.fiche, c = el("details", { class: "rt-fiche" + (x.lue ? "" : " rt-fiche-neuve"), id: "rtFiche-" + f.id, open: !!ouverte });
+    c.appendChild(el("summary", null, [el("b", null, f.titre), x.lue ? null : el("span", { class: "rt-pastille-neuf" }, "nouveau"), el("span", { class: "rt-fiche-accroche" }, f.accroche)]));
+    c.appendChild(el("p", null, f.texte));
+    if (f.grille) {
+      var g = f.grille, cases = [], rang = el("div", { class: "rt-grille", role: "img", "aria-label": "Rythme à compter : " + g.lib.filter(Boolean).join(" ") });
+      g.lib.forEach(function (lib, k) {
+        var depart = g.notes.some(function (nt) { return nt[0] === k; }), tenue = g.notes.some(function (nt) { return k > nt[0] && k < nt[0] + nt[1]; });
+        var cs = el("span", { class: "rt-case" + (depart ? " rt-case-note" : tenue ? " rt-case-tenue" : "") + (k % g.div === 0 ? " rt-case-temps" : "") + ((g.fort || []).indexOf(k) >= 0 ? " rt-case-fort" : "") },
+                    [el("i", null, depart ? "●" : tenue ? "–" : "·"), el("small", null, lib)]);
+        cases.push(cs); rang.appendChild(cs);
+      });
+      c.appendChild(rang);
+      var b = el("button", { type: "button", class: "rt-btn rt-petit" }, "🔊 Écouter ce rythme");
+      b.addEventListener("click", function () { joueGrille(g, cases); });
+      c.appendChild(el("p", { class: "rt-grille-legende" }, [b, el("span", { class: "rt-note" }, " ● = on frappe · – = la note dure · le clic marque les temps")]));
+    }
+    c.appendChild(el("p", { class: "rt-fiche-astuce" }, [el("b", null, "Le truc : "), f.astuce]));
+    c.addEventListener("toggle", function () { if (c.open) { G.marqueLue(f.id); c.classList.remove("rt-fiche-neuve"); var p = c.querySelector(".rt-pastille-neuf"); if (p) p.remove(); majCompteTheorie(); } });
+    return c;
+  }
+  var dernierTheorie = null;
+  function majCompteTheorie() {
+    if (!dernierTheorie) return;
+    var lues = G.lues(), neuves = dernierTheorie.liste.filter(function (x) { return x.ouverte && !lues[x.fiche.id]; }).length;
+    $("rtTheorieCompte").textContent = dernierTheorie.ouvertes + " fiche" + (dernierTheorie.ouvertes > 1 ? "s" : "") + " sur " + dernierTheorie.liste.length +
+      (neuves ? " · " + neuves + " nouvelle" + (neuves > 1 ? "s" : "") : "");
+  }
+  function dessineTheorie(E, exoConseille) {
+    var T = theorie(root.RT_THEORIE || [], E, catalogue, exoConseille, G.lues()), C = $("rtTheorieCorps"), ouvertes = {};
+    C.querySelectorAll("details[open]").forEach(function (d) { ouvertes[d.id] = 1; });
+    dernierTheorie = T; vide(C);
+    $("rtTheorie").hidden = !T.liste.length;
+    T.liste.forEach(function (x) {
+      if (x.ouverte) C.appendChild(carteTheorie(x, ouvertes["rtFiche-" + x.fiche.id]));
+      else C.appendChild(el("p", { class: "rt-fiche rt-fiche-fermee" }, [el("b", null, "🔒 " + x.fiche.titre), el("span", { class: "rt-fiche-accroche" }, x.des ? "À découvrir " + x.des + "." : "À découvrir plus loin.")]));
+    });
+    majCompteTheorie();
+    var L = $("rtTheorieLien"); vide(L); L.hidden = !T.enAvant;
+    if (T.enAvant) {
+      var b = el("button", { type: "button", class: "rt-lien-bouton" }, "📖 Le point théorie : " + T.enAvant.fiche.titre);
+      b.addEventListener("click", function () {
+        $("rtTheorie").open = true;
+        var c = $("rtFiche-" + T.enAvant.fiche.id); if (c) { c.open = true; c.scrollIntoView({ behavior: "smooth", block: "center" }); }
+      });
+      L.appendChild(b);
+    }
+  }
+
+  // ---------------------------------------------------------------- données, idées, nouveautés
+  function dessineDonnees() {
+    var e = G.envoi(), n = G.essais().length, etat = $("rtSuiviEtat");
+    etat.textContent = !n ? "" : G.enLigne() ? (G.attente() ? "Résultats gardés sur cet appareil ; " + G.attente() + " en attente d'envoi." : "Résultats gardés sur cet appareil et en ligne.")
+                                             : "Résultats gardés sur cet appareil.";
+    $("rtSuiviCode").textContent = G.enLigne() ? cleLisible(G.cle()) : "";
+    $("rtSuiviEnLigne").hidden = !G.enLigne(); $("rtSuiviHorsLigne").hidden = G.enLigne();
+    $("rtSuiviEnvoi").textContent = !G.enLigne() ? "" : e.ok === false ? "Dernier envoi impossible (" + e.erreur + ") : il sera refait tout seul." : e.ok ? "Dernier envoi réussi." : "";
+  }
+  function dessineJournal() {
+    var J = root.RT_JOURNAL || [], C = $("rtJournal"), votes = G.votes();
+    vide(C);
+    J.slice(0, 8).forEach(function (j) {
+      var p = el("div", { class: "rt-journal-ligne" }, [el("b", null, (j.type === "idee" ? "Idée : " : jourCourt(j.date) + " · ") + j.titre), el("span", null, " " + j.texte)]);
+      if (j.type === "idee" && j.id && G.enLigne()) {            // le vote part dans la base en ligne : sans elle, pas de bouton
+        var b = el("button", { type: "button", class: "rt-btn rt-petit", disabled: !!votes[j.id] }, votes[j.id] ? "Noté ✓" : "Ça m'intéresse");
+        b.addEventListener("click", function () { G.vote(j.id); b.disabled = true; b.textContent = "Noté ✓"; });
+        p.appendChild(b);
+      }
+      C.appendChild(p);
+    });
+  }
+  function dessine() {
+    var E = G.essais();
+    var c = dessineConseil(E);
+    dessineTuiles(E); dessineCourbes(E); dessineTheorie(E, c.exo); dessineDonnees();
+  }
+  function telecharge() {
+    var texte = JSON.stringify({ application: "Rhythm Trainer", version: VERSION, exporte: new Date().toISOString(), essais: G.essais() }, null, 1);
+    var a = el("a", { href: root.URL.createObjectURL(new root.Blob([texte], { type: "application/json" })), download: "rythme_resultats_" + jourDe(new Date()) + ".json" });
+    doc.body.appendChild(a); a.click(); a.remove();
+  }
+
+  /** appelée par rt-app.js une fois la page prête */
+  function branche(app) {
+    A = app;
+    var meta = doc.querySelector('meta[name="rt-api"]'), api = meta && /^https?:$/.test(root.location.protocol) ? (meta.getAttribute("content") || "") : "";
+    var stock = null; try { stock = root.localStorage; stock.getItem("rt.suivi"); } catch (e) { stock = null; }
+    G = cree({ stockage: stock, api: api });
+    construitCatalogue();
+    G.surChangement(dessine);
+    $("rtCourbes").addEventListener("toggle", function () { dessineCourbes(G.essais()); });
+    var att = 0; root.addEventListener("resize", function () { root.clearTimeout(att); att = root.setTimeout(function () { dessineCourbes(G.essais()); }, 300); });
+    $("rtSuiviExport").addEventListener("click", telecharge);
+    $("rtSuiviCodeBtn").addEventListener("click", function () {
+      var ok = G.regleCle($("rtSuiviCodeSaisie").value);
+      $("rtSuiviCodeMsg").textContent = ok ? "Code pris : les résultats des deux appareils sont réunis." : "Ce code n'est pas complet : 20 lettres et chiffres, comme sur l'autre appareil.";
+      if (ok) $("rtSuiviCodeSaisie").value = "";
+    });
+    $("rtIdeeBtn").addEventListener("click", function () {
+      var t = $("rtIdeeTexte"), m = $("rtIdeeMsg");
+      if (!t.value.trim()) { m.textContent = "Écris d'abord ton idée ou ton souci."; return; }
+      m.textContent = "Envoi…";
+      G.message(t.value).then(function (ok) { m.textContent = ok ? "Bien reçu : ce sera lu à la prochaine mise à jour de l'application." : "L'envoi n'a pas marché. Réessaie plus tard."; if (ok) t.value = ""; });
+    });
+    dessine(); dessineJournal();
+    G.synchronise();
+    RT.suivi.garde = G;
+  }
+  /** un essai vient de finir (rt-app.js) */
+  function note(o) { if (!G) return null; return G.ajoute(essaiDe(o)); }
+  RT.suivi.branche = branche; RT.suivi.note = note; RT.suivi.dessine = function () { if (G) { construitCatalogue(); dessine(); } };
+})(typeof window !== "undefined" ? window : globalThis);

@@ -1,0 +1,181 @@
+# Rhythm Trainer : suivi, gestion et améliorations
+
+Ce fichier est fait pour **la session qui gère l'application** (celle-ci ou une autre). Il dit ce que l'application
+garde, où, comment lire les résultats de l'élève, comment faire évoluer le parcours et comment publier.
+Il est tenu à jour à chaque changement important. Dernière mise à jour : 28/12/2026.
+
+Ce dépôt est **public** : on n'y écrit ni code de suivi, ni clé, ni mot de passe, ni nom de compte.
+Les détails du compte Cloudflare sont dans le dépôt privé `mes-outils-infra` (fiche de l'application et `cloudflare.md`).
+
+## 1. Ce que l'élève a demandé (28/12/2026)
+
+1. Garder ses résultats (« persister mes performances »).
+2. Lui montrer ses courbes de progression et le guider.
+3. Que la session qui gère l'application **suive ses résultats**, améliore le site en continu, propose de
+   nouvelles fonctions et adapte son parcours.
+4. De la théorie au fil de sa progression : des rubriques belles, courtes, faites pour motiver.
+
+## 2. Où est quoi
+
+| Quoi | Où |
+|---|---|
+| Source de l'application (écrite à la main) | ordinateur de l'élève : `Documents\MonSite\musique\rythme\` (`index.html`, `rythme.css`, `js/rt-*.js`) |
+| Copie en ligne, GitHub Pages | ce dépôt, dossier `musique/rythme/` ; fabriquée par `musique/publier_en_ligne.py`, **jamais modifiée à la main** |
+| Adresse GitHub Pages | https://maaroufi-h.github.io/musique/musique/rythme/index.html (résultats gardés sur l'appareil seulement) |
+| Adresse Cloudflare (résultats gardés aussi en ligne) | à écrire ici quand le projet sera créé (le nom est choisi par l'élève) |
+| Petit serveur des résultats | `rythme/cloudflare/_worker.js` (sur l'ordinateur ; pas dans ce dépôt) |
+| Dossier envoyé à Cloudflare | `rythme/cloudflare/dist/`, refait par `python -I -X utf8 cloudflare/build.py` |
+| Rapport technique complet | `rythme/RAPPORT_APPLI.md` (sur l'ordinateur) |
+
+Fichiers du suivi :
+
+| Fichier | Rôle |
+|---|---|
+| `js/rt-suivi.js` | fiche d'un essai, calculs (tuiles, conseil, théorie, courbes), garde sur l'appareil, envoi en ligne, écran « Mon suivi » |
+| `donnees/theorie.js` | les fiches de théorie (écrites à la main) |
+| `donnees/journal.js` | « Quoi de neuf » et idées proposées à l'élève (écrit à la main) |
+| `donnees/gammes.js` | gammes avec de vraies notes pour « Rythme + notes » ; GÉNÉRÉ par `maj_gammes.py` |
+| `donnees/pozzoli.js` | exercices du livre ; GÉNÉRÉ par `maj_exercices.py` |
+
+## 3. Ce qui est gardé pour chaque essai
+
+Un essai terminé (pas un essai interrompu, pas le robot des tests) devient une petite fiche :
+
+| Clé | Colonne en ligne | Sens |
+|---|---|---|
+| `u` | `u` | identifiant de l'essai, tiré au hasard (sert à ne jamais compter deux fois le même) |
+| `d` | `date`, `jour` | date et heure (UTC) ; `jour` = les 10 premiers signes |
+| `x`, `t`, `n`, `ti` | `exo`, `type`, `num`, `titre` | exercice : identifiant, type (`livre`, `gamme`, `import`), numéro, titre (partitions importées) |
+| `m` | `mode` | 1 = rythme, 2 = rythme + notes |
+| `e` | `entree` | comment l'élève a joué (clavier, doigt…) |
+| `s`, `et` | `score`, `etoiles` | score sur 100, étoiles (0 à 3) |
+| `p`, `pn` | `precision`, `notes_pct` | précision du rythme (%), part de notes bien nommées (%) |
+| `bpm`, `pct` | `bpm`, `pct` | vitesse jouée, et en % de la vitesse de l'exercice |
+| `niv` | `niveau` | tolérance : `facile`, `normal`, `strict` |
+| `c`, `pl` | `complet`, `plage` | 1 = exercice entier ; sinon les mesures travaillées |
+| `nb`, `pa`, `bo`, `ra`, `ou`, `tr` | `nb`, `parfaits`, `bons`, `rates`, `oubliees`, `en_trop` | nombre de notes et détail |
+| `ec`, `ea` | `ecart`, `ecart_abs` | écart moyen en ms (signé : + = en retard) et écart moyen sans le signe |
+| `dif` | `difficiles` | mesures les plus difficiles de l'essai |
+| `du` | `duree` | durée de l'essai en secondes |
+| `v` | `version` | version de l'application |
+
+**Sur l'appareil** : stockage du navigateur, clé `rt.suivi` (1500 essais au plus, fiches de théorie lues, code de suivi).
+**En ligne** (adresse Cloudflare seulement) : base D1, tables `essais`, `messages` (idées et soucis écrits par l'élève, votes
+« Ça m'intéresse » sous la forme `vote : <id>`), `compteurs` (plafonds).
+
+Aucun nom, aucune adresse e-mail, aucune adresse IP n'est gardé. Chaque appareil tire un **code de suivi** de 20 signes au
+hasard ; pour réunir téléphone et ordinateur, l'élève recopie le code de l'un dans l'autre (bloc « Nouveautés, idées et données »).
+
+« Exercice réussi » = 80 au moins, sur l'exercice entier, à 95 % de la vitesse ou plus (`REUSSI`, `VITESSE_PLEINE` dans `rt-suivi.js`).
+
+## 4. Le petit serveur (Cloudflare)
+
+| Adresse | Effet |
+|---|---|
+| `GET /api/sante` | `{ ok, base, version }` : la base répond-elle ? |
+| `POST /api/essais` `{ cle, essais }` | garde 50 essais au plus par appel ; un essai déjà reçu est ignoré |
+| `GET /api/essais?cle=…&apres=N` | rend les essais de ce code après la rangée N (500 par lecture, `reste` dit s'il en reste) |
+| `POST /api/messages` `{ cle, texte }` | garde une idée ou un souci (1000 signes au plus) |
+
+Protection, dite franchement : pas de connexion, pas de mot de passe. On ne lit que les essais d'un code que l'on connaît ;
+aucune adresse ne rend tout. N'importe qui peut écrire sous un code inventé : des plafonds bornent les dégâts
+(64 Ko et 50 essais par envoi, 6000 essais par code, 3000 essais par jour pour tout le monde, 150 000 en tout,
+60 messages par jour). Pour fermer l'écriture aux inconnus : variable `CODES_AUTORISES` du projet Pages
+(les codes acceptés, séparés par des virgules) ; c'est l'élève qui décide de la poser.
+
+## 5. Suivre les résultats (travail de la session qui gère l'application)
+
+À faire au début de chaque session de travail sur l'application, puis en dire deux ou trois phrases simples à l'élève.
+
+Lecture : console D1 du tableau de bord Cloudflare (onglet de la session, lecture seule, **seulement des SELECT**).
+Aucune écriture dans la base sans l'accord de l'élève.
+
+```sql
+-- activité des 14 derniers jours
+select jour, count(*) essais, round(avg(score)) moyenne, max(score) meilleur, sum(duree) / 60 minutes
+from essais where jour >= date('now', '-14 days') group by jour order by jour;
+
+-- où il en est, exercice par exercice
+select exo, count(*) essais, max(case when complet = 1 then score end) meilleur_entier,
+       max(case when complet = 1 and score >= 80 and pct >= 95 then 1 else 0 end) reussi, max(jour) dernier_jour
+from essais group by exo order by dernier_jour desc;
+
+-- exercices où il bute : beaucoup d'essais, pas encore réussis
+select exo, count(*) essais, round(avg(score)) moyenne, round(avg(pct)) vitesse_moyenne
+from essais group by exo having max(case when complet = 1 and score >= 80 and pct >= 95 then 1 else 0 end) = 0
+order by essais desc limit 10;
+
+-- avance ou retard habituel (ms), sur les 30 derniers essais
+select round(avg(ecart)) biais, round(avg(ecart_abs)) ecart_moyen from (select ecart, ecart_abs from essais order by id desc limit 30);
+
+-- mesures qui reviennent comme difficiles
+select exo, difficiles, count(*) fois from essais where difficiles <> '' group by exo, difficiles order by fois desc limit 15;
+
+-- idées, soucis et votes de l'élève
+select recu, texte from messages order by id desc limit 30;
+```
+
+Sans la base en ligne (ou en plus) : l'élève peut envoyer le fichier du bouton « Télécharger mes résultats ».
+
+Que regarder, et quoi en faire :
+
+| Constat | Geste possible |
+|---|---|
+| Un exercice rejoué souvent sans réussite | fiche de théorie sur sa difficulté, exercice préparatoire (gamme ou rythme simple), conseil plus précis dans `conseil()` |
+| Écart moyen qui ne baisse plus, biais constant de plus de 25 ms | lui proposer de refaire le réglage de l'appareil ; vérifier le téléphone |
+| Beaucoup de notes oubliées ou de frappes en trop | insister sur « Écouter », silences, liaisons (fiches correspondantes) |
+| Plusieurs jours sans essai | un mot d'encouragement dans `journal.js`, une séance plus courte proposée |
+| Un vote « Ça m'intéresse » | faire la fonction, puis l'annoncer dans `journal.js` |
+| Le mode « Rythme + notes » jamais essayé | le proposer, ajouter des gammes ou des petits airs faciles |
+
+## 6. Faire évoluer le parcours
+
+- **Conseil du jour** : fonction `conseil()` de `rt-suivi.js`, par règles simples. Chaque règle a son essai dans `tests/t_suivi.js` :
+  ajouter l'essai avec la règle.
+- **Théorie** : ajouter un objet dans `donnees/theorie.js` (`id`, `titre`, `accroche`, `texte` court, `astuce`, et `mots` =
+  sujets ou chiffrages d'exercices qui ouvrent la fiche ; `grille` = rythme à compter que le bouton « Écouter » fait entendre).
+  Une fiche s'ouvre quand l'élève joue, ou se voit conseiller, un exercice de ce sujet. Rester court : une idée, un truc.
+- **Nouveautés et idées** : `donnees/journal.js`. Une ligne « nouveau » à chaque fonction livrée ; deux ou trois « idée » au plus,
+  avec un `id` (le vote arrive dans la table `messages`).
+- **Gammes et exercices à moi** (vraies notes, écrits par nous) : `maj_gammes.py`, puis `python -I -X utf8 maj_gammes.py`.
+- **Exercices du livre** : jamais à la main ; voir `RAPPORT_APPLI.md`.
+- À chaque changement d'un script ou du style : changer `?v=` dans `index.html` (et `VERSION` dans `rt-suivi.js`).
+
+Idées en attente (à proposer, pas décidées) : objectif de la semaine, dictée de rythme, jeu de lecture de notes,
+reconnaissance de la voix pour dire le nom des notes, exercices préparatoires avant les numéros difficiles.
+
+## 7. Essais avant toute publication
+
+```
+node tests/lance.js                                   calculs (groupe « suivi » compris)
+python -u -X utf8 tests/navigateur.py <groupes>       navigateur sans fenêtre, un lot à la fois (machine à petite mémoire)
+```
+Lots : `chargement livre robot`, puis `pause solfege clavier calibrage`, puis `appareil telephone sombre`, puis `point`, puis `suivi`.
+
+Serveur des résultats, sur l'ordinateur et sans compte : voir `cloudflare/build.py` puis `wrangler pages dev cloudflare/dist --d1 DB`
+(commande complète dans le dépôt privé). Essayer chaque adresse avec `curl` ; arrêter le serveur à la fin.
+
+## 8. Publier
+
+1. **GitHub Pages** (durablement autorisé par l'élève) : depuis `Documents\MonSite`, `python -I -X utf8 musique/publier_en_ligne.py`,
+   contrôle `python -X utf8 musique/rythme/tests/copie_en_ligne.py`, puis commit et push dans `Documents\MusiqueEnLigne`.
+2. **Cloudflare** : `python -I -X utf8 cloudflare/build.py`, puis dépôt du dossier `cloudflare/dist` dans le tableau de bord
+   (procédure : `prompts/deployer-app-cloudflare.md` du dépôt privé). Gratuit seulement ; pas de données d'essai en ligne ;
+   ne rien créer ni supprimer sur le compte sans l'accord de l'élève.
+
+## 9. Règles à ne pas oublier
+
+- **Droits du livre** : en ligne, seulement les 14 exercices « rythme seul » (n° 20 à 33). Les exercices complets ne partent que
+  si l'élève le demande en toutes lettres (option `--livre-complet` des deux scripts de publication).
+- Aucune donnée personnelle dans ce dépôt ni dans la base ; aucun code de suivi écrit dans un fichier publié.
+- Dire à l'élève ce qui a été essayé et ce qui ne l'a pas été. Ne jamais présenter une estimation comme une certitude.
+- Lui écrire en français simple, sans jargon ; une question à la fois.
+
+## 10. Journal de la gestion
+
+| Date | Fait |
+|---|---|
+| 28/12/2026 | Création du suivi : fiche par essai, « Mon suivi » (conseil, 4 tuiles, 2 courbes, 21 fiches de théorie, nouveautés et idées), 5 gammes pour « Rythme + notes », serveur des résultats écrit et essayé sur l'ordinateur. En ligne sur GitHub Pages (résultats sur l'appareil). Cloudflare : en attente du nom du projet, à choisir par l'élève. |
+
+Pas encore essayé : un vrai téléphone ; la page servie par Cloudflare ; plusieurs semaines de vrais résultats (les règles du
+conseil ont été réglées sur des essais d'exemple).

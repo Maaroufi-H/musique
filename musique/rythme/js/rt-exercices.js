@@ -54,6 +54,13 @@
                  hauteurs: !!e.hauteurs, anomalies: e.anomalies || "", vitesse: e.vitesse || "", source: e.source || "", chiffrage: e.chiffrage || "", mesures: e.mesures || 0 };
       });
     }
+    /** gammes et petits enchaînements avec de vraies notes (donnees/gammes.js, écrits pour l'application : ils ne viennent d'aucun livre) */
+    function gammes() {
+      return (root.RT_GAMMES || []).map(function (e) {
+        return { id: e.id, type: "gamme", num: e.num, titre: e.titre || ("Gamme " + e.num), sujet: e.sujet || "", hauteurs: true, anomalies: "", vitesse: "",
+                 chiffrage: e.chiffrage || "", mesures: e.mesures || 0 };
+      });
+    }
     /** phrases qui disent quels exercices du livre manquent, et pourquoi (écrites par maj_exercices.py) */
     function absents() { return (root.RT_POZZOLI_ABSENTS || []).slice(); }
     /** exercices du livre rangés par page : [{ page, exercices: [...] }] */
@@ -110,6 +117,8 @@
       if (enSession[id] != null) return enSession[id];
       var livreBrut = root.RT_POZZOLI || [];
       for (var i = 0; i < livreBrut.length; i++) if (livreBrut[i].id === id) return livreBrut[i].xml;
+      var G = root.RT_GAMMES || [];
+      for (var j = 0; j < G.length; j++) if (G[j].id === id) return G[j].xml;
       var v = lit("import." + id, null);
       return typeof v === "string" ? v : null;
     }
@@ -174,7 +183,7 @@
     }
     function effaceScores(id) { efface("scores." + id + ".1"); efface("scores." + id + ".2"); }
 
-    return { livre: livre, livreParPage: livreParPage, absents: absents, imports: imports, ajouteImport: ajouteImport, xmlDe: xmlDe, supprimeImport: supprimeImport,
+    return { livre: livre, livreParPage: livreParPage, gammes: gammes, absents: absents, imports: imports, ajouteImport: ajouteImport, xmlDe: xmlDe, supprimeImport: supprimeImport,
              reglages: reglages, enregistreReglages: enregistreReglages, tactile: tactile, prefs: prefs, enregistrePrefs: enregistrePrefs,
              scores: scores, ajouteScore: ajouteScore, effaceScores: effaceScores, provisoire: !!S.provisoire };
   }

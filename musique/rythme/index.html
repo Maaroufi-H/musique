@@ -6,7 +6,7 @@
 <title>Rhythm Trainer : rythme et solfège</title>
 <link rel="stylesheet" href="../../assets/site.css">
 <link rel="stylesheet" href="../../assets/hub.css">
-<link rel="stylesheet" href="rythme.css?v=20261228c">
+<link rel="stylesheet" href="rythme.css?v=20261228d">
 </head>
 <body>
 <header class="site-bar"><div class="in">
@@ -19,6 +19,35 @@
   <h1>Rhythm Trainer</h1>
   <p class="lead">Frappe le rythme d'une partition au bon moment, puis dis le nom des notes. Chaque frappe est comparée à la partition,
   à la milliseconde près : tu vois tout de suite si tu es en avance ou en retard, et à la fin quelles mesures retravailler.</p>
+
+  <!-- ============================================================ suivi : conseil, tuiles, courbes, théorie (js/rt-suivi.js) -->
+  <section class="rt-carte rt-suivi" id="rtSuivi" aria-labelledby="rtSuiviTitre">
+    <div class="rt-carte-tete">
+      <h2 id="rtSuiviTitre">Mon suivi</h2>
+      <p class="rt-note" id="rtSuiviEtat"></p>
+    </div>
+    <div class="rt-conseil" id="rtConseil"></div>
+    <p class="rt-theorie-lien" id="rtTheorieLien" hidden></p>
+    <div class="rt-tuiles" id="rtTuiles" hidden></div>
+    <details class="rt-pli" id="rtCourbes"><summary>Mes courbes</summary><div id="rtCourbesCorps"></div></details>
+    <details class="rt-pli" id="rtTheorie"><summary>Le point théorie <span class="rt-note" id="rtTheorieCompte"></span></summary><div id="rtTheorieCorps"></div></details>
+    <details class="rt-pli" id="rtSuiviPlus"><summary>Nouveautés, idées et données</summary>
+      <div id="rtJournal"></div>
+      <div id="rtSuiviEnLigne" hidden>
+        <p><label for="rtIdeeTexte"><b>Une idée, un souci ?</b> Écris-le ici : ce sera lu à la prochaine mise à jour de l'application.</label></p>
+        <textarea id="rtIdeeTexte" rows="3" maxlength="1000"></textarea>
+        <div class="rt-actions"><button type="button" class="rt-btn" id="rtIdeeBtn">Envoyer</button><span class="rt-note" id="rtIdeeMsg" role="status"></span></div>
+        <p class="rt-note">Tes résultats sont gardés en ligne sous un code tiré au hasard, sans ton nom : <b class="rt-code" id="rtSuiviCode"></b>.
+        Pour retrouver les mêmes résultats sur un autre appareil, recopie ce code là-bas :</p>
+        <div class="rt-vitesse"><input type="text" id="rtSuiviCodeSaisie" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="code d'un autre appareil" aria-label="Code de suivi d'un autre appareil">
+          <button type="button" class="rt-btn rt-petit" id="rtSuiviCodeBtn">Utiliser ce code</button></div>
+        <p class="rt-note" id="rtSuiviCodeMsg" role="status"></p>
+        <p class="rt-note" id="rtSuiviEnvoi"></p>
+      </div>
+      <p class="rt-note" id="rtSuiviHorsLigne">Sur cette page, tes résultats restent sur cet appareil, dans ce navigateur.</p>
+      <div class="rt-actions"><button type="button" class="rt-btn rt-petit" id="rtSuiviExport">Télécharger mes résultats (fichier)</button></div>
+    </details>
+  </section>
 
   <!-- ============================================================ 1. choix de l'exercice -->
   <section class="rt-carte" id="rtChoix" aria-labelledby="rtChoixTitre">
@@ -296,14 +325,18 @@
 </main>
 
 <script src="../saxophone/lib/opensheetmusicdisplay.min.js"></script>
-<script src="donnees/pozzoli.js?v=20261228c"></script>
-<script src="js/rt-xml.js?v=20261228c"></script>
-<script src="js/rt-modele.js?v=20261228c"></script>
-<script src="js/rt-moteur.js?v=20261228c"></script>
-<script src="js/rt-entrees.js?v=20261228c"></script>
-<script src="js/rt-score.js?v=20261228c"></script>
-<script src="js/rt-partition.js?v=20261228c"></script>
-<script src="js/rt-exercices.js?v=20261228c"></script>
-<script src="js/rt-app.js?v=20261228c"></script>
+<script src="donnees/pozzoli.js?v=20261228d"></script>
+<script src="donnees/gammes.js?v=20261228d"></script>
+<script src="donnees/theorie.js?v=20261228d"></script>
+<script src="donnees/journal.js?v=20261228d"></script>
+<script src="js/rt-xml.js?v=20261228d"></script>
+<script src="js/rt-modele.js?v=20261228d"></script>
+<script src="js/rt-moteur.js?v=20261228d"></script>
+<script src="js/rt-entrees.js?v=20261228d"></script>
+<script src="js/rt-score.js?v=20261228d"></script>
+<script src="js/rt-partition.js?v=20261228d"></script>
+<script src="js/rt-exercices.js?v=20261228d"></script>
+<script src="js/rt-suivi.js?v=20261228d"></script>
+<script src="js/rt-app.js?v=20261228d"></script>
 </body>
 </html>

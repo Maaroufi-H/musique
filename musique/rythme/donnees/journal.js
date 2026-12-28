@@ -1,0 +1,12 @@
+/* Rhythm Trainer — nouveautés et idées (écrit à la main ; à compléter à chaque mise à jour de l'application).
+   type "nouveau" : { date, titre, texte }  → « Quoi de neuf ».
+   type "idee"    : { id, titre, texte }    → proposition ; le bouton « Ça m'intéresse » envoie « vote : <id> » dans la base en ligne.
+   Les plus récentes en premier ; la page montre les 8 premières lignes. Changer ?v= dans index.html après une modification. */
+window.RT_JOURNAL = [
+  { date: "2026-12-28", type: "nouveau", titre: "Mon suivi", texte: "Tes essais sont gardés : courbes, conseil du jour, fiches de théorie à découvrir." },
+  { date: "2026-12-28", type: "nouveau", titre: "Point vert ou rouge", texte: "Il reste sous la note jusqu'à ta frappe suivante." },
+  { date: "2026-12-28", type: "nouveau", titre: "Gammes", texte: "Cinq gammes avec de vraies notes, pour le mode « Rythme + notes »." },
+  { type: "idee", id: "objectif-semaine", titre: "Un objectif par semaine", texte: "Choisir un nombre de jours ou d'exercices à atteindre." },
+  { type: "idee", id: "dictee-rythme", titre: "Dictée de rythme", texte: "L'application joue un rythme, tu le refrappes sans voir la partition." },
+  { type: "idee", id: "lecture-notes", titre: "Jeu de lecture de notes", texte: "Reconnaître vite les notes, en clé de sol et en clé de fa." }
+];
