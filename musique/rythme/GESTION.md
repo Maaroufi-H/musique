@@ -4,6 +4,8 @@ Ce fichier est fait pour **la session qui gère l'application** (celle-ci ou une
 garde, où, comment lire les résultats de l'élève, comment faire évoluer le parcours et comment publier.
 Il est tenu à jour à chaque changement important. Dernière mise à jour : 28/12/2026.
 
+**Adresse à donner à l'élève pour s'exercer : https://marof-music-rythm.pages.dev** (ses résultats y sont gardés en ligne).
+
 Ce dépôt est **public** : on n'y écrit ni code de suivi, ni clé, ni mot de passe, ni nom de compte.
 Les détails du compte Cloudflare sont dans le dépôt privé `mes-outils-infra` (fiche de l'application et `cloudflare.md`).
 
@@ -22,7 +24,7 @@ Les détails du compte Cloudflare sont dans le dépôt privé `mes-outils-infra`
 | Source de l'application (écrite à la main) | ordinateur de l'élève : `Documents\MonSite\musique\rythme\` (`index.html`, `rythme.css`, `js/rt-*.js`) |
 | Copie en ligne, GitHub Pages | ce dépôt, dossier `musique/rythme/` ; fabriquée par `musique/publier_en_ligne.py`, **jamais modifiée à la main** |
 | Adresse GitHub Pages | https://maaroufi-h.github.io/musique/musique/rythme/index.html (résultats gardés sur l'appareil seulement) |
-| Adresse Cloudflare (résultats gardés aussi en ligne) | à écrire ici quand le projet sera créé (le nom est choisi par l'élève) |
+| Adresse Cloudflare (résultats gardés aussi en ligne) | **https://marof-music-rythm.pages.dev** (projet Pages `marof-music-rythm`, base D1 `marof-music-rythm-db`, liaison `DB`) ; en ligne depuis le 28/12/2026 |
 | Petit serveur des résultats | `rythme/cloudflare/_worker.js` (sur l'ordinateur ; pas dans ce dépôt) |
 | Dossier envoyé à Cloudflare | `rythme/cloudflare/dist/`, refait par `python -I -X utf8 cloudflare/build.py` |
 | Rapport technique complet | `rythme/RAPPORT_APPLI.md` (sur l'ordinateur) |
@@ -175,7 +177,9 @@ Serveur des résultats, sur l'ordinateur et sans compte : voir `cloudflare/build
 
 | Date | Fait |
 |---|---|
-| 28/12/2026 | Création du suivi : fiche par essai, « Mon suivi » (conseil, 4 tuiles, 2 courbes, 21 fiches de théorie, nouveautés et idées), 5 gammes pour « Rythme + notes », serveur des résultats écrit et essayé sur l'ordinateur. En ligne sur GitHub Pages (résultats sur l'appareil). Cloudflare : en attente du nom du projet, à choisir par l'élève. |
+| 28/12/2026 | Création du suivi : fiche par essai, « Mon suivi » (conseil, 4 tuiles, 2 courbes, 21 fiches de théorie, nouveautés et idées), 5 gammes pour « Rythme + notes », serveur des résultats écrit et essayé sur l'ordinateur. En ligne sur GitHub Pages (résultats sur l'appareil). |
+| 28/12/2026 | Mise en ligne sur Cloudflare, nom choisi par l'élève : `marof-music-rythm`. Base créée vide et liée, 22 fichiers envoyés. Contrôlé par `curl` : accueil, fichiers, `/api/sante` (base liée), lecture d'un code inconnu (vide), envois faux refusés, page inconnue 404. **Aucune écriture d'essai en ligne** : le premier vrai essai de l'élève sera la première rangée ; à contrôler alors par un SELECT dans la console. Variable `CODES_AUTORISES` : pas posée. |
 
-Pas encore essayé : un vrai téléphone ; la page servie par Cloudflare ; plusieurs semaines de vrais résultats (les règles du
-conseil ont été réglées sur des essais d'exemple).
+Pas encore essayé : un vrai téléphone ; la page de Cloudflare ouverte dans un navigateur (seulement `curl`) ; une écriture dans la
+vraie base (essayée sur l'ordinateur seulement) ; plusieurs semaines de vrais résultats (les règles du conseil ont été réglées sur
+des essais d'exemple).
