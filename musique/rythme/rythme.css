@@ -142,13 +142,13 @@ body.rt-voile-ouvert { overflow: hidden; }
 .rt-couche { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .rt-bande { position: absolute; background: rgba(31, 95, 174, .2); border-radius: 6px; }
 .rt-tete-lecture { position: absolute; left: 0; top: 0; width: 2px; margin-left: -1px; background: rgba(179, 84, 30, .8); will-change: transform; }
-/* le point sous la note : vert = juste, noir = faux, bleu = la note que l'application joue pendant « Écouter » */
+/* le point sous la note : vert = frappée au bon moment, rouge = sinon, bleu = la note que l'application joue pendant « Écouter » */
 .rt-temoin {
   position: absolute; left: 0; top: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
   box-shadow: 0 0 0 2px #fff; opacity: 0; will-change: transform, opacity;
 }
 .rt-temoin-juste { background: #1aa33f; }
-.rt-temoin-faux { background: #111; }
+.rt-temoin-faux { background: #d81b1b; }
 .rt-temoin-modele { background: #1f6fb4; }
 .rt-mes { position: absolute; border-radius: 6px; }
 .rt-mes-difficile { background: rgba(198, 40, 40, .11); box-shadow: inset 0 0 0 1px rgba(198, 40, 40, .4); }

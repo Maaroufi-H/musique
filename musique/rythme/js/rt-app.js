@@ -594,6 +594,7 @@
     J.fileTemps = []; J.surlignee = -1; J.enDecompte = false; finMoteur = false;
     J.iNote = 0; while (J.iNote < J.notes.length && J.notes[J.iNote].mesure < a) J.iNote++;
     prepareTemps(nA, true);
+    if (J.temoin) cacheTemoin();                              // nouveau passage (autres mesures, reprise) : on repart sans point
     partition.surligne(-1); partition.vaMesure(a);
     moteur.demarre({ sDepart: J.courant.sEntree, sFin: sFin + queue, plan: plan, facteur: J.facteur, delai: 0.35 });
     if (J.robot) planifieRobot(a, b);
@@ -639,7 +640,6 @@
         if (idx !== J.surlignee) { J.surlignee = idx; partition.surligne(idx); if (J.ecoute && idx >= 0) partition.temoin(idx, "modele"); }
         partition.lecture(ex.carte.qDe(Math.min(s, c.sFin - 1e-6)));
       } else partition.lecture(ex.mesures[c.a].q);
-      if (J.temoin && s >= J.temoin.sFin && t >= J.temoin.tMin) cacheTemoin();     // on passe à la note suivante : le point s'en va
       if (J.juge) { vitesseDuJuge(tv); J.juge.avance(s).forEach(noteOubliee); }
     }
     if (finMoteur) { finMoteur = false; finPlage(); if (!J) return; }
@@ -647,22 +647,24 @@
   }
   /** le juge exprime les écarts en vraies millisecondes : il lui faut la vitesse en vigueur à l'heure t */
   function vitesseDuJuge(t) { if (J && J.juge && moteur.etat() === "marche") J.juge.regleFacteur(moteur.facteurA(t)); }
-  function noteOubliee(p) {                                   // pas de point : le point ne vient qu'avec une frappe (un point arrivant seul, en retard, trouble la vue)
+  function noteOubliee(p) {
     partition.colore(p.i, "oubli");
-    if (E.etat === "jeu") retourPlusTard({ texte: "Note oubliée", ton: "mauvais" }, null, null);
+    if (E.etat !== "jeu" || !J) return;
+    // la note n'a pas été frappée à temps : le point passe sous elle, en rouge. Jamais en arrière : si une frappe a déjà
+    // amené le point sous une note plus loin (frappe en avance sur la suivante), il y reste.
+    if (!J.temoin || E.ex.evenements[p.i].s > E.ex.evenements[J.temoin.i].s) poseTemoin(p.i, false);
+    retourPlusTard({ texte: "Note oubliée", ton: "mauvais" }, null, null);
   }
 
   /**
-   * Le point sous la note : vert si la frappe est juste, noir si elle est fausse (ou si la note est oubliée). Un seul point à la fois.
-   * Il s'en va quand la lecture arrive à la note suivante (jamais avant 0,2 s, pour qu'on ait le temps de le voir), et revient
-   * avec la frappe suivante. i = −1 : frappe qui ne tombe sur aucune note, le point est posé à l'endroit de la frappe (s).
+   * Le point sous la note (demande de l'owner, 28/12/2026 au soir) : VERT seulement si la note a été frappée au bon moment
+   * (et avec le bon nom en mode « Rythme + notes »), ROUGE sinon : trop tôt, trop tard, mauvaise note, note oubliée, frappe
+   * qui ne tombe sur aucune note. Un seul point à la fois. Il RESTE sous sa note en attendant la suivante : c'est la frappe
+   * suivante (ou la note suivante, si elle est oubliée) qui le fait passer sous la nouvelle note. Il ne s'éteint plus entre deux notes.
    */
-  var TEMOIN_MIN = 0.2;
   function poseTemoin(i, juste) {
     if (!J || !E.ex || !(i >= 0)) return;
-    var depuis = E.ex.evenements[i].s, sFin = Infinity;
-    for (var k = 0; k < J.notes.length; k++) if (J.notes[k].s > depuis + 1e-6) { sFin = J.notes[k].s; break; }
-    J.temoin = { i: i, juste: !!juste, sFin: sFin, tMin: horloge.maintenant() + TEMOIN_MIN };
+    J.temoin = { i: i, juste: !!juste };
     partition.temoin(i, juste ? "juste" : "faux");
   }
   function cacheTemoin() { if (J) J.temoin = null; partition.temoin(null); }
@@ -722,7 +724,7 @@
       poseTemoin(r.i, (r.classe === "parfait" || r.classe === "bon") && r.hauteur !== "fausse" && r.hauteur !== "alteration");
       partition.colore(r.i, r.hauteur === "fausse" ? "fausse" : r.hauteur === "alteration" ? "alteration" : r.classe);
       retourPlusTard(SC.phrase(r), r.ecartMs, J.juge.seuilsDe(r.k));
-    } else {                                                  // frappe qui ne tombe sur aucune note : point noir sous la note la plus proche
+    } else {                                                  // frappe qui ne tombe sur aucune note : point rouge sous la note la plus proche
       poseTemoin(noteProche(s), false);
       partition.marqueTrop(E.ex.carte.qDe(s));
       retourPlusTard(SC.phrase(r), null, null);
