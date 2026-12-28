@@ -62,7 +62,10 @@
     var bande = doc.createElement("div"); bande.className = "rt-bande"; bande.hidden = true;
     var tete = doc.createElement("div"); tete.className = "rt-tete-lecture"; tete.hidden = true;
     var bulle = doc.createElement("div"); bulle.className = "rt-bulle"; bulle.hidden = true;
-    var temoinEl = doc.createElement("div"); temoinEl.className = "rt-temoin"; temoinEl.hidden = true;   // le point sous la note
+    // Le point sous la note. Il reste toujours dans la page, sur sa propre couche : on ne change que sa place et son opacité,
+    // ce que le navigateur fait sans redessiner ni recalculer la page (important sur un téléphone lent).
+    var temoinEl = doc.createElement("div"); temoinEl.className = "rt-temoin";
+    var temoinDom = { visible: false, sorte: "", x: null, y: null, d: 0 };
     hote.textContent = ""; hote.appendChild(zone); hote.appendChild(couche);
     couche.appendChild(bande); couche.appendChild(tete); couche.appendChild(temoinEl); hote.appendChild(bulle);
 
@@ -92,7 +95,7 @@
       o = o || {};
       ex = exercice; uneLigne = !!o.uneLigne; zoom = o.zoom > 0 ? o.zoom : zoomPour(hote.clientWidth || 800);
       etats = {}; marques = []; teintes = {}; durees = {}; plageAB = null; pret = false; courante = -1; rangeeVue = null;
-      fermeBulle(); bande.hidden = true; tete.hidden = true; temoinVu = null; temoinEl.hidden = true; videCouche();
+      fermeBulle(); bande.hidden = true; tete.hidden = true; temoinVu = null; placeTemoin(); videCouche();
       var O = root.opensheetmusicdisplay;
       if (!O || !O.OpenSheetMusicDisplay) return Promise.reject(new Error("Le dessin de partition n'a pas pu être chargé."));
       try {
@@ -352,10 +355,10 @@
     // ---------------------------------------------------------------- le point sous la note
     /**
      * Un seul point à la fois, sous la note n° i : sorte = 'juste' (vert) | 'faux' (noir) | 'modele' (bleu, pendant « Écouter »).
-     * i = −1 avec q (place en noires depuis le début) : frappe qui ne tombe sur aucune note. temoin(null) : plus de point.
+     * Toujours sous une note (une frappe qui ne tombe sur aucune note est montrée sous la plus proche). temoin(null) : plus de point.
      */
-    function temoin(i, sorte, q) {
-      temoinVu = i == null ? null : { i: i, sorte: sorte === "juste" || sorte === "modele" ? sorte : "faux", q: q };
+    function temoin(i, sorte) {
+      temoinVu = i == null || !(i >= 0) ? null : { i: i, sorte: sorte === "juste" || sorte === "modele" ? sorte : "faux" };
       placeTemoin();
     }
     function placeTemoin() {
@@ -363,16 +366,20 @@
       if (v && pret && ex) {
         var p = v.i >= 0 ? positions[v.i] : null, b = v.i >= 0 ? boites[ex.evenements[v.i].mesure] : null;
         if (p && b) { x = p.x + p.w / 2; y = p.bas != null ? p.bas : b.y + b.h; }
-        else if (v.i < 0 && v.q != null) { var l = lieu(Math.max(0, v.q)); if (l) { x = l.x; y = l.boite.y + l.boite.h; } }
       }
-      if (x == null) { temoinEl.hidden = true; if (v) v.x = v.y = null; return; }
+      var D = temoinDom;                                      // on n'écrit dans la page que ce qui change
+      if (x == null) {
+        if (v) v.x = v.y = null;
+        if (D.visible) { temoinEl.style.opacity = "0"; D.visible = false; }
+        return;
+      }
       y -= 6 * zoom;                                          // juste au-dessus du bas du rectangle de la portée : sous les notes et les hampes
       v.x = x; v.y = y;
       var d = Math.max(9, Math.round(12 * zoom));             // un petit point, à l'échelle du dessin
-      temoinEl.className = "rt-temoin rt-temoin-" + v.sorte;
-      temoinEl.style.width = temoinEl.style.height = d + "px"; temoinEl.style.margin = (-d / 2) + "px 0 0 " + (-d / 2) + "px";
-      temoinEl.style.transform = "translate(" + x + "px," + y + "px)";
-      temoinEl.hidden = false;
+      if (D.sorte !== v.sorte) { temoinEl.className = "rt-temoin rt-temoin-" + v.sorte; D.sorte = v.sorte; }
+      if (D.d !== d) { temoinEl.style.width = temoinEl.style.height = d + "px"; temoinEl.style.margin = (-d / 2) + "px 0 0 " + (-d / 2) + "px"; D.d = d; }
+      if (D.x !== x || D.y !== y) { temoinEl.style.transform = "translate(" + x + "px," + y + "px)"; D.x = x; D.y = y; }
+      if (!D.visible) { temoinEl.style.opacity = "1"; D.visible = true; }
     }
     /** efface les résultats (couleurs, croix, teintes) ; garde la plage choisie */
     function efface() {
@@ -394,8 +401,13 @@
     function surligne(i, sansDefiler) {
       courante = i;
       var p = i >= 0 ? positions[i] : null, b = i >= 0 && ex ? boites[ex.evenements[i].mesure] : null;
-      if (!p || !b) { bande.hidden = true; return; }
-      bande.hidden = discret;                                 // mode discret : la partition défile encore, mais la note n'est pas surlignée
+      if (!p || !b) { if (!bande.hidden) bande.hidden = true; return; }
+      if (discret) {                                          // mode discret : la partition défile encore, mais la note n'est pas surlignée
+        if (!bande.hidden) bande.hidden = true;
+        if (!sansDefiler) montre(b);
+        return;
+      }
+      bande.hidden = false;
       bande.style.cssText = "left:" + (p.x - 4) + "px;top:" + b.y + "px;width:" + (p.w + 8) + "px;height:" + b.h + "px";
       if (!sansDefiler) montre(b);
     }
@@ -404,7 +416,7 @@
       if (q == null || !pret) { tete.hidden = true; return; }
       var l = lieu(Math.max(0, q));
       if (!l) { tete.hidden = true; return; }
-      if (discret) { tete.hidden = true; montre(l.boite); return; }   // pas de barre : on garde seulement la ligne en vue
+      if (discret) { if (!tete.hidden) tete.hidden = true; montre(l.boite); return; }   // pas de barre : on garde seulement la ligne en vue (rien n'est écrit dans la page)
       tete.hidden = false;
       tete.style.transform = "translate(" + l.x + "px," + l.boite.y + "px)";
       tete.style.height = l.boite.h + "px";
@@ -492,7 +504,7 @@
                var t = 0, pts = 0; positions.forEach(function (p) { if (p) { t++; if (p.point) pts++; } });
                return { notes: ex ? ex.evenements.length : 0, trouvees: t, pastilles: pts, mesures: boites.filter(Boolean).length, positions: positions, boites: boites, reperes: reperes, etats: etats, marques: marques.slice(),
                         discret: discret, barre: !tete.hidden, bande: !bande.hidden,
-                        temoin: temoinVu && !temoinEl.hidden ? { i: temoinVu.i, sorte: temoinVu.sorte, x: temoinVu.x, y: temoinVu.y } : null,
+                        temoin: temoinVu && temoinDom.visible ? { i: temoinVu.i, sorte: temoinVu.sorte, x: temoinVu.x, y: temoinVu.y } : null,
                         peintes: zone.querySelectorAll(ETATS.map(function (e) { return ".rt-n-" + e; }).join(",")).length + couche.querySelectorAll(".rt-point, .rt-trop, .rt-duree").length };
              } };
   }

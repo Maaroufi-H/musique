@@ -85,10 +85,11 @@
   // Messages
   // ------------------------------------------------------------------
   function dit(texte, ton) {
-    var r = $("rtRetour");
-    r.textContent = texte; r.className = "rt-retour" + (ton ? " rt-" + ton : "");
+    var r = $("rtRetour"), classe = "rt-retour" + (ton ? " rt-" + ton : "");
+    if (r.textContent !== texte) r.textContent = texte;       // rien n'est récrit quand rien ne change : la page n'a pas à se recalculer
+    if (r.className !== classe) r.className = classe;
   }
-  function dit2(texte) { $("rtRetour2").textContent = texte || ""; }
+  function dit2(texte) { var r = $("rtRetour2"); if (r.textContent !== (texte || "")) r.textContent = texte || ""; }
   function jauge(ecartMs, seuils) {
     var p = $("rtJaugePoint");
     if (ecartMs == null || !seuils || !(seuils.fenetre > 0)) { p.hidden = true; return; }
@@ -542,7 +543,7 @@
     var f = facteurDe(E.bpm), n = niveau();
     J = { ecoute: !!ecoute, plages: pl, iPlage: 0, notes: notes, niveau: n, facteur: f, mode: E.mode, bpm: E.bpm, vitesseChangee: false,
           complet: pl.length === 1 && pl[0][0] === 0 && pl[0][1] === ex.mesures.length - 1,
-          ouvertes: {}, arrets: {}, reels: {}, fileTemps: [], iNote: 0, surlignee: -1, courant: null, juge: null, robot: robot, aFrappe: false, enDecompte: false,
+          ouvertes: {}, arrets: {}, reels: {}, fileTemps: [], iNote: 0, surlignee: -1, courant: null, juge: null, robot: robot, aFrappe: false, enDecompte: false, images: 0, retour: null,
           temoin: null };
     if (!ecoute) {
       J.juge = SC.juge({ notes: notes, silences: ex.silences.filter(function (s) { return dans(s.mesure); }), niveau: n, facteur: f, mode: E.mode,
@@ -624,6 +625,8 @@
     if (C) { boucleCalibrage(); return; }
     if (!J || (E.etat !== "jeu" && E.etat !== "ecoute")) return;
     var t = horloge.maintenant(), tv = t - latS(), ex = E.ex, c = J.courant;
+    J.images++;
+    if (J.retour && J.images > J.retour.image) ecritRetour();  // le texte de la frappe précédente : une image après le point
     moteur.tic();                                             // en plus du minuteur : si l'un des deux est ralenti par le navigateur, l'autre prépare les sons
     if (t - dernMesureSon > 0.12) { sons.mesure(); dernMesureSon = t; }
     while (J.fileTemps.length && J.fileTemps[0].te <= tv) montreTemps(J.fileTemps.shift());
@@ -644,9 +647,9 @@
   }
   /** le juge exprime les écarts en vraies millisecondes : il lui faut la vitesse en vigueur à l'heure t */
   function vitesseDuJuge(t) { if (J && J.juge && moteur.etat() === "marche") J.juge.regleFacteur(moteur.facteurA(t)); }
-  function noteOubliee(p) {
+  function noteOubliee(p) {                                   // pas de point : le point ne vient qu'avec une frappe (un point arrivant seul, en retard, trouble la vue)
     partition.colore(p.i, "oubli");
-    if (E.etat === "jeu") { poseTemoin(p.i, false); dit("Note oubliée", "mauvais"); jauge(null); }
+    if (E.etat === "jeu") retourPlusTard({ texte: "Note oubliée", ton: "mauvais" }, null, null);
   }
 
   /**
@@ -655,14 +658,35 @@
    * avec la frappe suivante. i = −1 : frappe qui ne tombe sur aucune note, le point est posé à l'endroit de la frappe (s).
    */
   var TEMOIN_MIN = 0.2;
-  function poseTemoin(i, juste, s) {
-    if (!J || !E.ex) return;
-    var depuis = i >= 0 ? E.ex.evenements[i].s : s, sFin = Infinity;
+  function poseTemoin(i, juste) {
+    if (!J || !E.ex || !(i >= 0)) return;
+    var depuis = E.ex.evenements[i].s, sFin = Infinity;
     for (var k = 0; k < J.notes.length; k++) if (J.notes[k].s > depuis + 1e-6) { sFin = J.notes[k].s; break; }
     J.temoin = { i: i, juste: !!juste, sFin: sFin, tMin: horloge.maintenant() + TEMOIN_MIN };
-    partition.temoin(i, juste ? "juste" : "faux", i >= 0 ? null : E.ex.carte.qDe(s));
+    partition.temoin(i, juste ? "juste" : "faux");
   }
   function cacheTemoin() { if (J) J.temoin = null; partition.temoin(null); }
+  /** l'attaque la plus proche de l'instant s, parmi les mesures en cours de jeu (−1 : aucune) */
+  function noteProche(s) {
+    var c = J.courant, m = -1, d = Infinity;
+    for (var k = 0; k < J.notes.length; k++) {
+      var n = J.notes[k];
+      if (c && (n.mesure < c.a || n.mesure > c.b)) continue;
+      var e = Math.abs(n.s - s);
+      if (e < d) { d = e; m = n.i; }
+    }
+    return m;
+  }
+  /**
+   * Le texte (« Parfait », « Trop tôt »…) et la jauge ne sont pas écrits pendant la frappe mais à l'image d'après : l'image qui suit la
+   * frappe ne contient que le point, que le navigateur déplace sans rien redessiner. Sur un téléphone lent, écrire le texte dans la
+   * même image retardait le point (et la frappe suivante) de 50 à 100 ms. Une frappe plus récente remplace le texte en attente.
+   */
+  function retourPlusTard(phrase, ecartMs, seuils) { if (J) J.retour = { texte: phrase.texte, ton: phrase.ton, t2: "", ecartMs: ecartMs, seuils: seuils, image: J.images + 1 }; }
+  function ecritRetour() {
+    var r = J.retour; J.retour = null;
+    dit(r.texte, r.ton); dit2(r.t2); jauge(r.ecartMs, r.seuils);
+  }
 
   /** l'instrument choisi pour le son de la frappe (toujours un instrument connu) */
   function instrument() {
@@ -695,11 +719,14 @@
     if (r.type === "note") {
       var ev = E.ex.evenements[r.i];
       J.reels[r.i] = { attendu: ev.s / moteur.facteurA(a.t - latS()), ecartMs: r.ecartMs };
-      partition.colore(r.i, r.hauteur === "fausse" ? "fausse" : r.hauteur === "alteration" ? "alteration" : r.classe);
       poseTemoin(r.i, (r.classe === "parfait" || r.classe === "bon") && r.hauteur !== "fausse" && r.hauteur !== "alteration");
-      jauge(r.ecartMs, J.juge.seuilsDe(r.k));
-    } else { partition.marqueTrop(E.ex.carte.qDe(s)); poseTemoin(-1, false, s); jauge(null); }
-    var ph = SC.phrase(r); dit(ph.texte, ph.ton); dit2("");
+      partition.colore(r.i, r.hauteur === "fausse" ? "fausse" : r.hauteur === "alteration" ? "alteration" : r.classe);
+      retourPlusTard(SC.phrase(r), r.ecartMs, J.juge.seuilsDe(r.k));
+    } else {                                                  // frappe qui ne tombe sur aucune note : point noir sous la note la plus proche
+      poseTemoin(noteProche(s), false);
+      partition.marqueTrop(E.ex.carte.qDe(s));
+      retourPlusTard(SC.phrase(r), null, null);
+    }
   }
   function surRelache(a) {
     if (J && J.arrets[a.cle]) { try { J.arrets[a.cle](); } catch (e) { /* déjà arrêté */ } delete J.arrets[a.cle]; }
@@ -712,7 +739,8 @@
     var r = J.juge.relache(id, moteur.sA(a.t - latS()));
     if (r && (r.duree === "courte" || r.duree === "longue")) {
       partition.marqueDuree(r.i, r.duree);
-      dit2(SC.phrase(r).texte + " (tenue " + Math.round(r.tenueMs) + " ms, écrite " + Math.round(r.attenduMs) + " ms)");
+      var tenue = SC.phrase(r).texte + " (tenue " + Math.round(r.tenueMs) + " ms, écrite " + Math.round(r.attenduMs) + " ms)";
+      if (J.retour) J.retour.t2 = tenue; else dit2(tenue);    // le texte de la frappe n'est pas encore écrit : celui de la tenue part avec lui
     }
   }
   function surCommande(c) {
@@ -738,7 +766,7 @@
     if (raf) { root.cancelAnimationFrame(raf); raf = 0; }
     J.mPause = borne(E.ex.mesureDe(E.ex.carte.qDe(borne(s, c.sDeb, c.sFin - 1e-6))), c.a, c.b);
     regleEtat("pause");
-    partition.lecture(null); cacheTemoin();
+    partition.lecture(null); cacheTemoin(); J.retour = null;
     dit("Pause. La reprise se fera au début de " + laMesure(J.mPause) + ", après un décompte.", ""); dit2("");
   }
   function reprend() {

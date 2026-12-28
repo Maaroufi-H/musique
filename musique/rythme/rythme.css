@@ -108,9 +108,10 @@ body.rt-voile-ouvert { overflow: hidden; }
 .rt-temps { display: flex; gap: 8px; flex-wrap: wrap; }
 .rt-t {
   width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center;
-  font-weight: 700; color: var(--muted); background: var(--paper); transition: transform .07s;
+  font-weight: 700; color: var(--muted); background: var(--paper);
 }
-.rt-t.rt-actif { background: var(--blue); border-color: var(--blue); color: #fff; transform: scale(1.14); }
+/* le temps en cours change seulement de couleur : un grossissement animé obligeait le navigateur à refaire ses couches à chaque temps */
+.rt-t.rt-actif { background: var(--blue); border-color: var(--blue); color: #fff; }
 .rt-t.rt-actif.rt-fort { background: var(--accent); border-color: var(--accent); color: var(--rt-sur-accent); }
 .rt-temps.rt-decompte .rt-t { border-style: dashed; }
 .rt-retour { margin: 0; font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
@@ -134,14 +135,17 @@ body.rt-voile-ouvert { overflow: hidden; }
 }
 .rt-joue .rt-cadre { max-height: min(52vh, 460px); }
 .rt-partition { position: relative; min-height: 110px; color-scheme: light; color: #1f2328; }
-.rt-osmd { min-height: 90px; }
+/* Le dessin de la partition est lourd (des centaines de traits). Il a sa propre couche : quand autre chose change à l'écran pendant le jeu
+   (le point sous la note, le battement, le texte « Parfait »), le navigateur ne le redessine pas. Sans cela, un téléphone lent passait
+   50 à 100 ms à redessiner toute la page à chaque frappe, et les frappes suivantes attendaient derrière. */
+.rt-osmd { min-height: 90px; position: relative; z-index: 0; isolation: isolate; contain: layout paint style; will-change: transform; }
 .rt-couche { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .rt-bande { position: absolute; background: rgba(31, 95, 174, .2); border-radius: 6px; }
 .rt-tete-lecture { position: absolute; left: 0; top: 0; width: 2px; margin-left: -1px; background: rgba(179, 84, 30, .8); will-change: transform; }
 /* le point sous la note : vert = juste, noir = faux, bleu = la note que l'application joue pendant « Écouter » */
 .rt-temoin {
   position: absolute; left: 0; top: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
-  box-shadow: 0 0 0 2px #fff; will-change: transform;
+  box-shadow: 0 0 0 2px #fff; opacity: 0; will-change: transform, opacity;
 }
 .rt-temoin-juste { background: #1aa33f; }
 .rt-temoin-faux { background: #111; }
@@ -193,8 +197,13 @@ body.rt-voile-ouvert { overflow: hidden; }
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
 }
 .rt-frappe small { font-weight: 400; font-size: 13px; letter-spacing: 0; color: var(--muted); }
-.rt-frappe.rt-enfonce { background: var(--accent); color: var(--rt-sur-accent); transform: scale(.99); }
-.rt-frappe.rt-enfonce small { color: inherit; }
+/* Bouton enfoncé : un voile de couleur posé par-dessus, dont seule l'opacité change. Le navigateur n'a rien à redessiner ni à recalculer
+   (avant : fond, couleur du texte et taille du bouton changeaient à chaque frappe, 40 à 50 ms de travail sur un téléphone lent). */
+.rt-frappe { position: relative; }
+.rt-frappe::after {
+  content: ""; position: absolute; inset: 0; border-radius: 14px; background: var(--accent); opacity: 0; pointer-events: none; will-change: opacity;
+}
+.rt-frappe.rt-enfonce::after { opacity: .38; }
 .rt-frappe.rt-calib { min-height: 80px; margin-top: 8px; }
 .rt-frappe.rt-battue { box-shadow: 0 0 0 4px var(--blue); }
 .rt-blanches { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
@@ -259,5 +268,5 @@ body.rt-voile-ouvert { overflow: hidden; }
 /* pendant l'exercice, le bouton flottant « Notes » du site ne doit pas recouvrir les touches */
 body.rt-en-jeu #nrBtn, body.rt-en-jeu #nrPan { display: none !important; }
 @media (max-width: 720px) { .site-bar { position: static; } }
-@media (prefers-reduced-motion: reduce) { .rt-t { transition: none; } }
+
 @media print { .rt-pave, .rt-actions, #rtChoix, #rtReglages, #rtAide { display: none; } }
