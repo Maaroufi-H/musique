@@ -121,9 +121,12 @@
 
     // ---------------------------------------------------------------- réglages
     // calibreLe : jour du dernier réglage du décalage de l'appareil ("" = jamais) ; calibrageVu : l'élève a répondu « plus tard » ;
-    // v : version des réglages gardés (2 depuis le 27/12/2026)
-    var REGLAGES_DEFAUT = { niveau: "normal", latenceMs: 0, exigerAlterations: true, jugerDurees: true, metronome: true, sonFrappes: true, vibration: false,
-                            volume: 0.8, zoom: 0, affichage: "origine", calibreLe: "", calibrageVu: false, v: 2 };
+    // instrument : son de la frappe (bois, claves, piano, tambour, cloche) ; sonFrappes = false : « Aucun son » ;
+    // aideVisuelle : barre de lecture, note surlignée et couleurs pendant le jeu (non par défaut : seul le point sous la note) ;
+    // v : version des réglages gardés (3 depuis le 28/12/2026)
+    var REGLAGES_DEFAUT = { niveau: "normal", latenceMs: 0, exigerAlterations: true, jugerDurees: true, metronome: true, sonFrappes: true, instrument: "bois",
+                            aideVisuelle: false, vibration: false,
+                            volume: 0.8, zoom: 0, affichage: "origine", calibreLe: "", calibrageVu: false, v: 3 };
     /** téléphone ou tablette : le doigt est le pointeur principal */
     function tactile() { try { return !!(root.matchMedia && root.matchMedia("(pointer: coarse)").matches); } catch (e) { return false; } }
     function reglages() {
@@ -131,10 +134,13 @@
       if (!r || typeof r !== "object") r = {};
       function garde(c) { return Object.prototype.hasOwnProperty.call(r, c); }
       for (k in REGLAGES_DEFAUT) o[k] = garde(k) ? r[k] : REGLAGES_DEFAUT[k];
-      // Téléphone, tablette : le son d'une frappe sort avec un retard que la page ne peut pas enlever (sortie audio lente).
-      // Il est donc coupé au départ ; pour des réglages gardés avant la version 2, il est coupé une fois (l'élève peut le remettre).
-      if (tactile() && (!garde("sonFrappes") || !(r.v >= 2))) o.sonFrappes = false;
-      o.v = 2; o.calibreLe = typeof o.calibreLe === "string" ? o.calibreLe : ""; o.calibrageVu = !!o.calibrageVu; o.vibration = !!o.vibration;
+      // Son de la frappe : demandé partout par l'owner le 28/12/2026, avec le choix de l'instrument. Il avait été coupé au départ sur
+      // les téléphones le 27/12 (version 2), parce qu'il y sort avec un retard que la page ne peut pas enlever : pour des réglages
+      // gardés avant la version 3, il est donc remis une fois. L'élève peut choisir « Aucun son », et ce choix est gardé.
+      if (!(r.v >= 3)) o.sonFrappes = true;
+      o.sonFrappes = !!o.sonFrappes; o.aideVisuelle = !!o.aideVisuelle;
+      o.instrument = typeof o.instrument === "string" && o.instrument ? o.instrument : "bois";
+      o.v = 3; o.calibreLe = typeof o.calibreLe === "string" ? o.calibreLe : ""; o.calibrageVu = !!o.calibrageVu; o.vibration = !!o.vibration;
       if (!RT.score || !RT.score.NIVEAUX[o.niveau]) o.niveau = "normal";
       o.latenceMs = Math.max(-150, Math.min(500, Math.round(+o.latenceMs || 0)));
       return o;

@@ -62,13 +62,16 @@
     var bande = doc.createElement("div"); bande.className = "rt-bande"; bande.hidden = true;
     var tete = doc.createElement("div"); tete.className = "rt-tete-lecture"; tete.hidden = true;
     var bulle = doc.createElement("div"); bulle.className = "rt-bulle"; bulle.hidden = true;
+    var temoinEl = doc.createElement("div"); temoinEl.className = "rt-temoin"; temoinEl.hidden = true;   // le point sous la note
     hote.textContent = ""; hote.appendChild(zone); hote.appendChild(couche);
-    couche.appendChild(bande); couche.appendChild(tete); hote.appendChild(bulle);
+    couche.appendChild(bande); couche.appendChild(tete); couche.appendChild(temoinEl); hote.appendChild(bulle);
 
     var osmd = null, ex = null, uneLigne = false, zoom = 1, pret = false;
     var elements = [], positions = [], boites = [], reperes = [];
     var etats = {}, marques = [], teintes = {}, plageAB = null, durees = {};
     var elVersNote = null, courante = -1, rangeeVue = null, largeurDessin = 0;
+    // discret : pendant le jeu, ni barre ni surlignage ni couleurs sur les notes (on les garde pour la fin) ; seul le point sous la note
+    var discret = false, temoinVu = null;
 
     function cadre() { return hote.parentNode; }              // l'élément qui défile
 
@@ -89,7 +92,7 @@
       o = o || {};
       ex = exercice; uneLigne = !!o.uneLigne; zoom = o.zoom > 0 ? o.zoom : zoomPour(hote.clientWidth || 800);
       etats = {}; marques = []; teintes = {}; durees = {}; plageAB = null; pret = false; courante = -1; rangeeVue = null;
-      fermeBulle(); bande.hidden = true; tete.hidden = true; videCouche();
+      fermeBulle(); bande.hidden = true; tete.hidden = true; temoinVu = null; temoinEl.hidden = true; videCouche();
       var O = root.opensheetmusicdisplay;
       if (!O || !O.OpenSheetMusicDisplay) return Promise.reject(new Error("Le dessin de partition n'a pas pu être chargé."));
       try {
@@ -121,7 +124,7 @@
       if (!ml) return;
       var rh = hote.getBoundingClientRect(), svgs = zone.querySelectorAll("svg"), u = 10 * osmd.zoom;
       if (!svgs.length) return;
-      var index = new Map(), parMesure = [], decalages = [];
+      var index = new Map(), parMesure = [], decalages = [], porteeDe = new Map();
 
       // 1. rectangles des mesures + notes dessinées
       for (var m = 0; m < ml.length; m++) {
@@ -130,6 +133,8 @@
           var gm = rangee[s];
           if (!gm) continue;
           if (!premier) premier = gm; dernier = gm;
+          var yPortee = null;
+          try { yPortee = gm.ParentStaffLine.PositionAndShape.AbsolutePosition.y; } catch (e0) { yPortee = null; }
           var ses = gm.staffEntries || [];
           for (var a = 0; a < ses.length; a++) {
             var se = ses[a], q;
@@ -141,6 +146,7 @@
               for (var c = 0; c < gns.length; c++) {
                 var gn = gns[c], sn = gn.sourceNote;
                 if (!sn || (sn.isRest && sn.isRest()) || sn.IsGraceNote) continue;      // (les petites notes « cue » sont déjà écartées par le lecteur)
+                if (yPortee != null && isFinite(yPortee)) porteeDe.set(gn, yPortee);
                 var v = "1";
                 try { v = String(sn.ParentVoiceEntry.ParentVoice.VoiceId); } catch (e3) { /* voix inconnue */ }
                 var k = cle(s, m, q, v);
@@ -182,7 +188,7 @@
           g.forEach(function (gn) {
             var el = null;
             try { el = gn.getSVGGElement && gn.getSVGGElement(); } catch (e) { el = null; }
-            if (el && vus.indexOf(el) < 0) { vus.push(el); liste.push({ el: el, suite: src.suite }); }
+            if (el && vus.indexOf(el) < 0) { vus.push(el); liste.push({ el: el, suite: src.suite, gn: gn }); }
             else if (!el && !src.suite && sansElement[i] == null) {      // dessinée, mais pas d'élément à colorier (tablature)
               var yu = null;
               try { yu = gn.PositionAndShape.AbsolutePosition.y; } catch (e2) { yu = null; }
@@ -201,6 +207,7 @@
           } catch (e) { positions[i] = null; }
         }
         var src0 = ev.sources[0], bo = boites[ev.mesure];
+        if (positions[i] && bo && liste.length && porteeDe.has(liste[0].gn)) positions[i].bas = bo.oy + (porteeDe.get(liste[0].gn) + 7.5) * u;   // bas de SA portée
         if (positions[i] && bo && src0) {
           var rr = (parMesure[ev.mesure] || []).filter(function (x) { return Math.abs(x.q - src0.pos) < 1e-4; })[0];
           if (rr) decalages.push(positions[i].x + positions[i].w / 2 - (bo.ox + rr.xu * u));
@@ -237,6 +244,7 @@
     /** couleur d'une attaque : 'parfait' | 'bon' | 'rate' | 'oubli' | 'fausse' | 'alteration' | 'modele' | null */
     function colore(i, etat) {
       if (etat) etats[i] = etat; else delete etats[i];
+      if (discret && etat) return;                            // pendant le jeu : la couleur est gardée, elle sera posée à la fin
       (elements[i] || []).forEach(function (el) { classeDe(el, etat); });
       posePoint(i);
     }
@@ -261,7 +269,7 @@
       var vieux = couche.querySelector('.rt-duree[data-i="' + i + '"]');
       if (vieux) vieux.remove();
       var p = positions[i], sorte = durees[i];
-      if (!p || !sorte) return;
+      if (!p || !sorte || discret) return;
       var d = doc.createElement("div");
       d.className = "rt-duree rt-duree-" + sorte; d.dataset.i = i; d.textContent = sorte === "courte" ? "court" : "long";
       d.style.left = (p.x + p.w / 2) + "px"; d.style.top = ((boites[ex.evenements[i].mesure] || { y: p.y, h: 0 }).y + (boites[ex.evenements[i].mesure] || { h: 40 }).h - 4) + "px";
@@ -281,7 +289,7 @@
     }
     function poseMarque(q) {
       var l = lieu(q);
-      if (!l) return;
+      if (!l || discret) return;
       var d = doc.createElement("div");
       d.className = "rt-trop"; d.textContent = "×"; d.title = "Frappe en trop";
       d.style.left = l.x + "px"; d.style.top = (l.boite.y + 2) + "px";
@@ -321,18 +329,56 @@
     /** après un nouveau dessin : on remet couleurs, croix et teintes */
     function reapplique() {
       videCouche();
-      Object.keys(etats).forEach(function (i) { (elements[i] || []).forEach(function (el) { classeDe(el, etats[i]); }); posePoint(+i); });
+      if (!discret) Object.keys(etats).forEach(function (i) { (elements[i] || []).forEach(function (el) { classeDe(el, etats[i]); }); posePoint(+i); });
       Object.keys(durees).forEach(function (i) { poseDuree(+i); });
       marques.forEach(poseMarque);
       poseTeintes();
       if (courante >= 0) surligne(courante); else bande.hidden = true;
       tete.hidden = true;
+      placeTemoin();
+    }
+    /**
+     * Mode discret (pendant le jeu) : pas de barre, pas de note surlignée, pas de couleur sur les notes ; rien n'est perdu, tout est
+     * posé d'un coup quand on en sort (à la fin de l'exercice).
+     */
+    function regleDiscret(oui) {
+      oui = !!oui;
+      if (oui === discret) return;
+      discret = oui;
+      if (discret) { bande.hidden = true; tete.hidden = true; }
+      else if (pret) reapplique();
+    }
+
+    // ---------------------------------------------------------------- le point sous la note
+    /**
+     * Un seul point à la fois, sous la note n° i : sorte = 'juste' (vert) | 'faux' (noir) | 'modele' (bleu, pendant « Écouter »).
+     * i = −1 avec q (place en noires depuis le début) : frappe qui ne tombe sur aucune note. temoin(null) : plus de point.
+     */
+    function temoin(i, sorte, q) {
+      temoinVu = i == null ? null : { i: i, sorte: sorte === "juste" || sorte === "modele" ? sorte : "faux", q: q };
+      placeTemoin();
+    }
+    function placeTemoin() {
+      var v = temoinVu, x = null, y = null;
+      if (v && pret && ex) {
+        var p = v.i >= 0 ? positions[v.i] : null, b = v.i >= 0 ? boites[ex.evenements[v.i].mesure] : null;
+        if (p && b) { x = p.x + p.w / 2; y = p.bas != null ? p.bas : b.y + b.h; }
+        else if (v.i < 0 && v.q != null) { var l = lieu(Math.max(0, v.q)); if (l) { x = l.x; y = l.boite.y + l.boite.h; } }
+      }
+      if (x == null) { temoinEl.hidden = true; if (v) v.x = v.y = null; return; }
+      y -= 6 * zoom;                                          // juste au-dessus du bas du rectangle de la portée : sous les notes et les hampes
+      v.x = x; v.y = y;
+      var d = Math.max(9, Math.round(12 * zoom));             // un petit point, à l'échelle du dessin
+      temoinEl.className = "rt-temoin rt-temoin-" + v.sorte;
+      temoinEl.style.width = temoinEl.style.height = d + "px"; temoinEl.style.margin = (-d / 2) + "px 0 0 " + (-d / 2) + "px";
+      temoinEl.style.transform = "translate(" + x + "px," + y + "px)";
+      temoinEl.hidden = false;
     }
     /** efface les résultats (couleurs, croix, teintes) ; garde la plage choisie */
     function efface() {
       Object.keys(etats).forEach(function (i) { (elements[i] || []).forEach(function (el) { classeDe(el, null); }); });
       etats = {}; marques = []; teintes = {}; durees = {};
-      videCouche(); poseTeintes(); fermeBulle();
+      videCouche(); poseTeintes(); fermeBulle(); temoin(null);
     }
     /** efface les résultats à partir de la position q (reprise après une pause) */
     function effaceDepuis(q) {
@@ -349,7 +395,7 @@
       courante = i;
       var p = i >= 0 ? positions[i] : null, b = i >= 0 && ex ? boites[ex.evenements[i].mesure] : null;
       if (!p || !b) { bande.hidden = true; return; }
-      bande.hidden = false;
+      bande.hidden = discret;                                 // mode discret : la partition défile encore, mais la note n'est pas surlignée
       bande.style.cssText = "left:" + (p.x - 4) + "px;top:" + b.y + "px;width:" + (p.w + 8) + "px;height:" + b.h + "px";
       if (!sansDefiler) montre(b);
     }
@@ -358,6 +404,7 @@
       if (q == null || !pret) { tete.hidden = true; return; }
       var l = lieu(Math.max(0, q));
       if (!l) { tete.hidden = true; return; }
+      if (discret) { tete.hidden = true; montre(l.boite); return; }   // pas de barre : on garde seulement la ligne en vue
       tete.hidden = false;
       tete.style.transform = "translate(" + l.x + "px," + l.boite.y + "px)";
       tete.style.height = l.boite.h + "px";
@@ -438,12 +485,15 @@
 
     return { affiche: affiche, redessine: redessine, largeurChangee: largeurChangee, colore: colore, marqueDuree: marqueDuree, marqueTrop: marqueTrop,
              teinte: teinte, plage: plage, plages: plages, efface: efface, effaceDepuis: effaceDepuis, surligne: surligne, lecture: lecture, vaMesure: vaMesure,
-             montreBulle: montreBulle, fermeBulle: fermeBulle,
+             montreBulle: montreBulle, fermeBulle: fermeBulle, regleDiscret: regleDiscret, temoin: temoin,
              zoom: function () { return zoom; }, pret: function () { return pret; }, _osmd: function () { return osmd; },
              /** pour les essais : nombre d'attaques retrouvées sur le dessin, rectangles, repères */
              etat: function () {
                var t = 0, pts = 0; positions.forEach(function (p) { if (p) { t++; if (p.point) pts++; } });
-               return { notes: ex ? ex.evenements.length : 0, trouvees: t, pastilles: pts, mesures: boites.filter(Boolean).length, positions: positions, boites: boites, reperes: reperes, etats: etats, marques: marques.slice() };
+               return { notes: ex ? ex.evenements.length : 0, trouvees: t, pastilles: pts, mesures: boites.filter(Boolean).length, positions: positions, boites: boites, reperes: reperes, etats: etats, marques: marques.slice(),
+                        discret: discret, barre: !tete.hidden, bande: !bande.hidden,
+                        temoin: temoinVu && !temoinEl.hidden ? { i: temoinVu.i, sorte: temoinVu.sorte, x: temoinVu.x, y: temoinVu.y } : null,
+                        peintes: zone.querySelectorAll(ETATS.map(function (e) { return ".rt-n-" + e; }).join(",")).length + couche.querySelectorAll(".rt-point, .rt-trop, .rt-duree").length };
              } };
   }
 

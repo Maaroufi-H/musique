@@ -315,12 +315,78 @@
       actifs.forEach(function (x) { try { x.n.stop(); } catch (e) { /* déjà arrêté */ } });
       actifs = [];
     }
+
+    // ---------------------------------------------------------------- instruments du son de la frappe
+    // Chaque instrument est un petit son calculé une fois (quelques dixièmes de seconde), puis rejoué tel quel : rien à fabriquer
+    // au moment de la frappe, le son part tout de suite.
+    var tampons = {};
+    function tampon(nom) {
+      if (tampons[nom]) return tampons[nom];
+      if (!ac || !ac.createBuffer || !ac.createBufferSource || !DUREES[nom]) return null;
+      var fe = ac.sampleRate || 44100, d = ondes(nom, fe);
+      var b = ac.createBuffer(1, d.length, fe);
+      b.getChannelData(0).set(d);
+      tampons[nom] = b;
+      return b;
+    }
+    /**
+     * son d'une frappe avec l'instrument choisi ; t = null : tout de suite. midi (piano seulement) : hauteur voulue, sinon le do du
+     * piano. Sans instrument connu, ou sur un navigateur qui ne sait pas rejouer un son calculé : le « tac » habituel.
+     */
+    function frappe(t, instrument, volume, midi) {
+      if (!contexte()) return;
+      var b = tampon(instrument);
+      if (!b) { tac(t, volume); return; }
+      var T = quand(t), src = ac.createBufferSource(), g = ac.createGain(), taux = 1;
+      src.buffer = b;
+      if (instrument === "piano" && midi != null) { taux = Math.pow(2, (midi - 72) / 12); try { src.playbackRate.value = taux; } catch (e) { taux = 1; } }
+      g.gain.value = Math.max(0, volume == null ? 0.5 : volume) * GAINS[instrument];
+      src.connect(g); g.connect(sortie); src.start(T); garde(src, T + DUREES[instrument] / taux);
+    }
     return { contexte: contexte, pret: pret, regleVolume: regleVolume, mesure: mesure, heureAudio: heureAudio, decalage: decalage,
-             clic: clic, tac: tac, note: note, coupe: coupe, diag: diag, oublie: oublie,
+             clic: clic, tac: tac, note: note, frappe: frappe, coupe: coupe, diag: diag, oublie: oublie,
              exact: function () { return exact; }, latence: function () { return ac ? (ac.outputLatency || ac.baseLatency || 0) : 0; },
              etat: function () { return ac ? ac.state : "absent"; } };
   }
 
-  RT.moteur = { horlogeReelle: horlogeReelle, horlogeSimulee: horlogeSimulee, cree: cree, sons: sons };
+  // ------------------------------------------------------------------
+  // 4. Instruments : la forme du son de chacun (calcul pur, sans navigateur : essayé dans node)
+  // ------------------------------------------------------------------
+  var INSTRUMENTS = [{ cle: "bois", nom: "Bloc de bois" }, { cle: "claves", nom: "Claves" }, { cle: "piano", nom: "Piano" },
+                     { cle: "tambour", nom: "Tambour" }, { cle: "cloche", nom: "Cloche" }];
+  var DUREES = { bois: 0.2, claves: 0.22, piano: 1, tambour: 0.3, cloche: 0.45 };      // secondes
+  var GAINS = { bois: 1, claves: 0.8, piano: 0.9, tambour: 1, cloche: 0.7 };              // pour que tous paraissent aussi forts
+  /** les échantillons d'un instrument à la fréquence fe : Float32Array entre −0,9 et 0,9, qui commence et finit à zéro */
+  function ondes(nom, fe) {
+    var n = Math.floor(fe * DUREES[nom]), d = new Float32Array(n), DP = 2 * Math.PI, i, t, k, g = 12345, pic = 0;
+    function bruit() { g = (g * 16807) % 2147483647; return g / 1073741823.5 - 1; }       // bruit toujours le même : le son ne change pas d'une fois à l'autre
+    var b1 = 0, b2 = 0;
+    for (i = 0; i < n; i++) {
+      t = i / fe;
+      var v = 0, br = bruit();
+      if (nom === "bois") {                                    // coup sec et creux : deux sons qui s'éteignent vite + le choc
+        v = 0.9 * Math.sin(DP * 880 * t) * Math.exp(-t / 0.03) + 0.5 * Math.sin(DP * 1790 * t) * Math.exp(-t / 0.018) + 0.35 * br * Math.exp(-t / 0.004);
+      } else if (nom === "claves") {                           // deux bâtons : son aigu, très court
+        v = Math.sin(DP * 2480 * t) * Math.exp(-t / 0.035) + 0.25 * Math.sin(DP * 4960 * t) * Math.exp(-t / 0.012) + 0.2 * br * Math.exp(-t / 0.002);
+      } else if (nom === "piano") {                            // corde frappée (do, 523 Hz) : dix harmoniques, les aigus s'éteignent d'abord
+        for (k = 1; k <= 10; k++) v += Math.pow(k, -1.25) * Math.sin(DP * 523.25 * k * Math.sqrt(1 + 0.0005 * k * k) * t) * Math.exp(-t * (1 + 0.35 * (k - 1)) / 0.42);
+        b1 += 0.25 * (br - b1); v += 0.5 * b1 * Math.exp(-t / 0.006);                       // le marteau
+      } else if (nom === "tambour") {                          // caisse claire : la peau (son qui descend un peu) + le timbre (souffle).
+        // Pas de son très grave : le petit haut-parleur d'un téléphone ne le ferait pas entendre.
+        v = 0.7 * Math.sin(DP * (185 * t + 75 * 0.02 * (1 - Math.exp(-t / 0.02)))) * Math.exp(-t / 0.07) + 0.35 * Math.sin(DP * 330 * t) * Math.exp(-t / 0.045);
+        b2 += 0.6 * (br - b2); v += 0.6 * b2 * Math.exp(-t / 0.06);
+      } else if (nom === "cloche") {                           // cloche de vache : deux sons « carrés » qui ne s'accordent pas
+        var env = 0.6 * Math.exp(-t / 0.02) + 0.4 * Math.exp(-t / 0.16);
+        for (k = 1; k <= 5; k += 2) v += (Math.sin(DP * 540 * k * t) + 0.8 * Math.sin(DP * 800 * k * t)) / k;
+        v *= env;
+      }
+      v *= Math.min(1, t / 0.0015) * Math.min(1, (n - 1 - i) / (0.02 * fe));              // départ en 1,5 ms (pas de claquement), fin en fondu
+      d[i] = v; if (Math.abs(v) > pic) pic = Math.abs(v);
+    }
+    if (pic > 0) for (i = 0; i < n; i++) d[i] *= 0.9 / pic;
+    return d;
+  }
+
+  RT.moteur = { horlogeReelle: horlogeReelle, horlogeSimulee: horlogeSimulee, cree: cree, sons: sons, INSTRUMENTS: INSTRUMENTS, ondes: ondes };
   if (typeof module !== "undefined" && module.exports) module.exports = RT.moteur;
 })(typeof window !== "undefined" ? window : globalThis);
