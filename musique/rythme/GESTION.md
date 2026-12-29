@@ -199,3 +199,5 @@ Depuis le 29/12/2026, pas encore essayé non plus : dire les notes avec une vrai
 ses notes sont mal reconnues : lui demander le fichier du bouton « Enregistrer 15 secondes pour le dépannage » (fenêtre « Ma voix »),
 qui reste sur son appareil tant qu'il ne le donne pas, et l'étudier sur l'ordinateur.
 | 29/12/2026 | Adresse commune demandée par l'élève : le jeu Pizzica, les partitions et le rythme à https://marof-technologies.pages.dev (nom choisi par lui). Le rythme y est servi à `/musique/rythme/`, avec le même serveur et la même base ; les anciennes adresses restent en service. Essayé sur l'ordinateur (bases d'essai) puis contrôlé en ligne sans rien écrire. |
+
+- 29/12/2026 : serveur corrigé (ouverture de la base jamais partagée entre deux visites) et remis en ligne aux deux adresses Cloudflare.
