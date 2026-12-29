@@ -208,3 +208,6 @@ qui reste sur son appareil tant qu'il ne le donne pas, et l'étudier sur l'ordin
 
 - 29/12/2026 (soir), version 20261229c : la ligne suivante de la partition est toujours visible pendant le jeu (demande de l'élève).
   Au prochain essai du n° 20, regarder si les notes oubliées baissent (25 à l'essai précédent) : c'est ce que ce changement doit améliorer.
+
+- 29/12/2026 (nuit), version 20261229d : le recalage automatique n'est plus trompé par les erreurs ; deux lignes visibles sur téléphone même
+  avec des notes agrandies ; page ancienne rechargée toute seule. Au prochain essai au doigt, vérifier d'abord la colonne `version`.

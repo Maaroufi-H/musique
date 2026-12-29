@@ -511,14 +511,25 @@
   function ajusteCadre() {
     var c = $("rtCadre");
     if (!$("rt").classList.contains("rt-joue")) { c.style.maxHeight = ""; return; }
-    c.style.maxHeight = Math.max(120, root.innerHeight - $("rtTableau").offsetHeight - $("rtPave").offsetHeight - 22) + "px";
+    var vue = root.visualViewport && root.visualViewport.scale < 1.05 ? Math.min(root.innerHeight, root.visualViewport.height) : root.innerHeight;
+    c.style.maxHeight = Math.max(120, vue - $("rtTableau").offsetHeight - $("rtPave").offsetHeight - 22) + "px";
   }
 
-  /** écran trop bas pour deux lignes (téléphone couché) : dessin un peu plus petit, sauf si l'élève a choisi lui-même la taille */
+  /**
+   * Met les battements tout en haut de l'écran, d'un coup. (Un défilement doux est arrêté net par un doigt posé sur l'écran : sur un
+   * téléphone, la page restait alors à mi-chemin et le bas de la partition était caché par le bouton.)
+   */
+  function calePage() {
+    if (E.etat !== "jeu") return;
+    ajusteCadre();
+    var h = $("rtTableau").getBoundingClientRect().top;
+    if (h < -1 || h > 6) $("rtTableau").scrollIntoView({ behavior: "auto", block: "start" });
+  }
+  /** écran trop bas pour deux lignes : dessin plus petit, même si l'élève a choisi la taille (son choix reste gardé pour la suite) */
   function deuxLignesVisibles() {
     var libre = parseFloat($("rtCadre").style.maxHeight), faut = partition.deuxLignes();
-    if (reglages.zoom || !(libre > 0) || !faut || faut <= libre) return;
-    partition.redessine(Math.max(0.5, partition.zoom() * Math.max(0.72, libre / faut * 0.98)));
+    if (!(libre > 0) || !faut || faut <= libre) return;
+    partition.redessine(Math.max(0.42, partition.zoom() * libre / faut * 0.98));
   }
 
   function prepareTemps(n, decompte) {
@@ -600,7 +611,7 @@
                          // à la voix : on ne dit pas « dièse », et un mot n'a pas de « relâchement »
                          exigerAlterations: parle ? false : reglages.exigerAlterations, jugerDurees: E.mode === 2 && reglages.jugerDurees && !parle,
                          mesureDe: function (s) { return ex.mesureDe(ex.carte.qDe(s)); } });
-      if (!parle && (!robot || robot.adapte)) J.suivi = SC.suiviDecalage();
+      if (!parle && (!robot || robot.adapte)) J.suivi = SC.suiviDecalage(!!reglages.calibreLe);
       dernier = null; partition.efface(); $("rtResultats").hidden = true; $("rtLegende").hidden = true;
     }
     partition.plages(pl);
@@ -609,7 +620,7 @@
     deuxLignesVisibles();
     dit("Prépare-toi…", ""); dit2(""); jauge(null);
     if (doc.activeElement && doc.activeElement.blur && doc.activeElement !== doc.body) doc.activeElement.blur();
-    if (!ecoute) $("rtTableau").scrollIntoView({ behavior: "smooth", block: "start" });
+    calePage();
     sons.regleVolume(reglages.volume);
     var jeton = ++jetonDepart;
     quandSonPret(function () { return jeton === jetonDepart && !!J; }, function () {
@@ -649,6 +660,7 @@
     J.iNote = 0; while (J.iNote < J.notes.length && J.notes[J.iNote].mesure < a) J.iNote++;
     prepareTemps(nA, true);
     if (J.temoin) cacheTemoin();                              // nouveau passage (autres mesures, reprise) : on repart sans point
+    calePage();
     partition.surligne(-1); partition.vaMesure(a);
     moteur.demarre({ sDepart: J.courant.sEntree, sFin: sFin + queue, plan: plan, facteur: J.facteur, delai: 0.35 });
     poseGuide();
@@ -732,6 +744,7 @@
   function noteOubliee(p) {
     partition.colore(p.i, "oubli");
     if (E.etat !== "jeu" || !J) return;
+    if (J.suivi) J.suivi.erreur();
     // la note n'a pas été frappée à temps : le point passe sous elle, en rouge. Jamais en arrière : si une frappe a déjà
     // amené le point sous une note plus loin (frappe en avance sur la suivante), il y reste.
     if (!J.temoin || E.ex.evenements[p.i].s > E.ex.evenements[J.temoin.i].s) poseTemoin(p.i, false);
@@ -834,6 +847,7 @@
     } else {                                                  // frappe qui ne tombe sur aucune note à jouer : point rouge à SA place,
       var liee = noteLiee(s);                                 // jamais sous une note voisine, qui était peut-être juste
       r.liee = !!liee;
+      if (J.suivi) J.suivi.erreur();
       poseTemoin(noteProche(s), false, liee ? liee.q : E.ex.carte.qDe(borne(s, c.sDeb, c.sFin - 1e-6)));
       partition.marqueTrop(E.ex.carte.qDe(s));
       retourPlusTard(SC.phrase(r), null, null);
@@ -950,7 +964,7 @@
     else if (!d.avance) t = "Diagnostic du son : le son n'a pas encore démarré sur cet appareil (état « " + d.etat + " »).";
     else t = "Diagnostic du son : retard annoncé par le navigateur " + (d.sortieMs != null ? d.sortieMs + " ms" : d.baseMs != null ? d.baseMs + " ms (valeur de base)" : "inconnu") +
              " · horloge du son : " + (d.exact ? "lecture directe" : "lecture approchée") + (d.dispersionMs != null ? ", variation " + d.dispersionMs + " ms" : "") +
-             " · plus grand retard de préparation : " + Math.max(0, Math.round(moteur.retardMax() * 1000)) + " ms · appareil " + (magasin.tactile() ? "tactile" : "non tactile") + ".";
+             " · plus grand retard de préparation : " + Math.max(0, Math.round(moteur.retardMax() * 1000)) + " ms · appareil " + (magasin.tactile() ? "tactile" : "non tactile") + " · version " + RT.suivi.VERSION + ".";
     $("rtDiag").textContent = t;
   }
   /** quel bouton de la fenêtre est mis en avant : « commencer le réglage » au départ, « c'est bon » une fois la mesure enregistrée */
@@ -1065,7 +1079,7 @@
     vide(hote); hote.hidden = true;
     // décalage suivi pendant l'essai : on le garde pour les prochaines fois, et on le dit
     var suivi = d.run.suivi, b = suivi ? Math.round(suivi.valeur()) : 0;
-    if (suivi && !d.run.decalageGarde && suivi.nombre() >= 12 && Math.abs(b) >= 15) {
+    if (suivi && !d.run.decalageGarde && suivi.fiable() && Math.abs(b) >= 15) {
       d.run.decalageGarde = true; gardeRetardSon();
       reglages.latenceMs = borne(reglages.latenceMs + b, -150, 500); magasin.enregistreReglages(reglages); $("rtLatence").value = reglages.latenceMs;
       hote.appendChild(el("p", null, "Tes frappes arrivaient régulièrement " + Math.abs(b) + " ms " + (b > 0 ? "après" : "avant") + " le clic. L'application s'est réglée toute seule là-dessus : rien à faire."));
@@ -1393,9 +1407,10 @@
 
     // onglet caché : pause ; fenêtre redimensionnée : nouveau dessin
     doc.addEventListener("visibilitychange", function () { if (doc.hidden) { if (E.etat === "jeu") pause(); else if (E.etat === "ecoute" || E.etat === "calibrage") arrete(); } });
+    doc.addEventListener("visibilitychange", function () { if (!doc.hidden) chercheVersion(); });
     var attente = 0;
     root.addEventListener("resize", function () {
-      ajusteCadre();
+      if (E.etat === "jeu") calePage(); else ajusteCadre();
       root.clearTimeout(attente);
       attente = root.setTimeout(function () {
         if (!partition.largeurChangee()) return;
@@ -1404,6 +1419,23 @@
         if (dernier) dessineEcarts(dernier);
       }, 300);
     });
+  }
+
+  /**
+   * Page restée ouverte sur un téléphone : elle garde l'ancienne version pendant des jours. En revenant dessus (et à l'ouverture), on
+   * demande au site quelle version il a ; si elle est plus récente et que rien n'est en cours, la page se recharge sur le même exercice.
+   */
+  function chercheVersion() {
+    if (!/^https?:$/.test(root.location.protocol) || !root.fetch || E.etat !== "repos") return Promise.resolve(null);
+    return root.fetch(root.location.pathname + "?maj=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) {
+      var m = /rt-app\.js\?v=(\w+)/.exec(t), v = m ? m[1] : "", deja = "";
+      if (!v || v <= RT.suivi.VERSION) return v;               // jamais vers une version plus ancienne (copie gardée en route)
+      try { deja = root.sessionStorage.getItem("rt.maj") || ""; if (deja === v) return v; root.sessionStorage.setItem("rt.maj", v); } catch (e) { return v; }
+      if (E.etat === "repos" && $("rtResultats").hidden && $("rtCalibEcran").hidden && !doc.body.classList.contains("rt-voile-ouvert"))
+        root.location.replace(root.location.pathname + "?" + (E.fiche && E.fiche.id ? "exo=" + encodeURIComponent(E.fiche.id) + "&" : "") + "v=" + v);
+      else { try { root.sessionStorage.removeItem("rt.maj"); } catch (e2) { /* rien */ } }
+      return v;
+    }).catch(function () { return null; });
   }
 
   function demarre() {
@@ -1424,11 +1456,12 @@
         etat: function () { return E.etat; }, mode: function () { return E.mode; }, enReglage: function () { return !!(C && C.voix); },
         regleRetard: function () { ouvreCalibrage(true); } });
     }
+    chercheVersion();
   }
 
   // accès pour les essais automatiques (et pour le dépannage dans la console)
   RT.app = {
-    ouvre: ouvre, commence: commence, pause: pause, reprend: reprend, arrete: arrete, calibre: calibre, importeOctets: importeOctets,
+    chercheVersion: chercheVersion, ouvre: ouvre, commence: commence, pause: pause, reprend: reprend, arrete: arrete, calibre: calibre, importeOctets: importeOctets,
     ouvreCalibrage: ouvreCalibrage, fermeCalibrage: fermeCalibrage, veutCommencer: veutCommencer, reglages: function () { return reglages; },
     regleBpm: regleBpm, reglePlage: reglePlage,
     regleMode: regleMode,

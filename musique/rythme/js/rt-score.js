@@ -294,21 +294,32 @@
   // Calibrage de la latence : l'élève frappe en même temps que des clics
   // ------------------------------------------------------------------
   /**
-   * SUIVI DU DÉCALAGE pendant le jeu. Si les dernières frappes tombent toutes du même côté, avec régularité, c'est l'appareil (son,
-   * écran, casque) et non l'élève : le juge se recale tout seul, peu à peu. ajoute(ecartMs) reçoit l'écart BRUT avec la note la plus
-   * proche ; valeur() rend le décalage à enlever (ms). Des frappes irrégulières ne changent rien.
+   * SUIVI DU DÉCALAGE pendant le jeu. Le retard d'un appareil (son, écran, casque) existe DÈS LE DÉBUT et ne change pas ; un élève qui se
+   * trompe, lui, prend du retard pendant quelques notes puis se rattrape. Donc : on apprend au départ (5 frappes régulières suffisent),
+   * puis la valeur est FIGÉE (dix frappes, ou dès le départ si l'appareil a été réglé). Figée, elle ne bouge que si 12 frappes de suite,
+   * sans aucune erreur entre elles, tombent toutes au même endroit, à plus de 50 ms : casque branché en cours de route.
+   * Avant (29/12/2026), huit notes en retard suffisaient à la déplacer, et les notes JUSTES d'après devenaient rouges.
+   * ajoute(ecartMs) : écart BRUT avec la note la plus proche ; erreur() : note oubliée ou frappe en trop ; valeur() : décalage à enlever (ms).
    */
-  function suiviDecalage() {
-    var l = [], b = 0, n = 0, MAX = 160;
+  function suiviDecalage(dejaRegle) {
+    var l = [], tous = [], b = 0, fige = !!dejaRegle, MAX = 160, DEBUT = 10, SUITE = 12, TOL = 45;
+    function borneB(x) { return Math.max(-MAX, Math.min(MAX, x)); }
     return {
       ajoute: function (e) {
-        l.push(e); n++; if (l.length > 9) l.shift();
-        if (l.length < 5) return b;
+        tous.push(e); l.push(e); if (l.length > (fige ? SUITE : 9)) l.shift();
         var m = mediane(l), ec = l.map(function (x) { return Math.abs(x - m); }).sort(function (x, y) { return x - y; });
-        if (ec[Math.floor(0.75 * (ec.length - 1))] <= 45 && Math.abs(m - b) > 12) b = Math.max(-MAX, Math.min(MAX, b + 0.6 * (m - b)));
+        if (fige) {
+          if (l.length === SUITE && ec[SUITE - 1] <= TOL && Math.abs(borneB(m) - b) > 50) { b = borneB(m); l = []; }
+          return b;
+        }
+        if (l.length >= 5 && ec[Math.floor(0.75 * (l.length - 1))] <= TOL && Math.abs(m - b) > 12) b = borneB(b + 0.6 * (m - b));
+        if (tous.length >= DEBUT) { if (b && ec[Math.floor(0.75 * (l.length - 1))] <= TOL) b = borneB(m); fige = true; l = []; }
         return b;
       },
-      valeur: function () { return b; }, nombre: function () { return n; }
+      erreur: function () { if (fige) l = []; },
+      valeur: function () { return b; }, nombre: function () { return tous.length; },
+      /** la valeur mérite-t-elle d'être gardée pour les prochaines fois ? Presque toutes les frappes de l'essai doivent être d'accord. */
+      fiable: function () { return tous.length >= 12 && tous.filter(function (e) { return Math.abs(e - b) <= TOL; }).length >= 0.75 * tous.length; }
     };
   }
 

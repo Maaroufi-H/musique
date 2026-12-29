@@ -139,6 +139,7 @@
                             voix: false, latenceVoixMs: 60, voixRegleLe: "",
                             volume: 0.8, zoom: 0, affichage: "origine", calibreLe: "", calibrageVu: false,
                             latenceSonMs: null,             // retard du son seul, mesuré par le réglage : sert à l'image (voir latImageS dans rt-app.js)
+                            repare: 1,                      // 1 : décalage faussé par les erreurs de l'élève (29/12/2026) remis à la valeur mesurée
                             v: 3 };
     /** téléphone ou tablette : le doigt est le pointeur principal */
     function tactile() { try { return !!(root.matchMedia && root.matchMedia("(pointer: coarse)").matches); } catch (e) { return false; } }
@@ -157,6 +158,8 @@
       if (!RT.score || !RT.score.NIVEAUX[o.niveau]) o.niveau = "normal";
       o.latenceMs = Math.max(-150, Math.min(500, Math.round(+o.latenceMs || 0)));
       o.latenceSonMs = o.latenceSonMs != null && isFinite(+o.latenceSonMs) ? Math.max(-150, Math.min(500, Math.round(+o.latenceSonMs))) : null;
+      if (!(r.repare >= 1) && o.latenceSonMs != null) o.latenceMs = o.latenceSonMs;
+      o.repare = 1;
       o.voix = !!o.voix; o.voixRegleLe = typeof o.voixRegleLe === "string" ? o.voixRegleLe : "";
       o.latenceVoixMs = Math.max(-150, Math.min(700, Math.round(isFinite(+o.latenceVoixMs) ? +o.latenceVoixMs : 60)));
       return o;

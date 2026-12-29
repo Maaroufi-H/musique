@@ -78,7 +78,7 @@
     var etats = {}, marques = [], teintes = {}, plageAB = null, durees = {};
     var elVersNote = null, courante = -1, rangeeVue = null, largeurDessin = 0;
     // discret : pendant le jeu, ni barre ni surlignage ni couleurs sur les notes (on les garde pour la fin) ; seul le point sous la note
-    var discret = false, temoinVu = null;
+    var discret = false, temoinVu = null, verif = 0;
 
     function cadre() { return hote.parentNode; }              // l'élément qui défile
 
@@ -398,7 +398,7 @@
     function placeTemoin() {
       var v = temoinVu, x = null, y = null, o = v ? sousNote(v.i) : null;
       if (o) { x = o.x; y = o.y; }
-      if (o && v.q != null) { var l = lieu(v.q); if (l) { x = l.x; y = l.boite.y + l.boite.h - 6 * zoom; } }
+      if (o && v.q != null) { var l = lieu(v.q); if (l) { x = l.x; if (Math.abs(l.boite.y - boites[ex.evenements[v.i].mesure].y) > 2) y = l.boite.y + l.boite.h - 6 * zoom; } }   // même hauteur que sous la note voisine : le point ne saute pas d'une portée à l'autre
       var D = temoinDom;                                      // on n'écrit dans la page que ce qui change
       if (x == null) {
         if (v) v.x = v.y = null;
@@ -474,6 +474,8 @@
       if (boites[0] && Math.abs(b.y - boites[0].y) < 2 && b.y + deuxLignes() <= c.clientHeight) haut = 0;
       if (Math.abs(haut - c.scrollTop) < 2) return;
       try { c.scrollTo({ top: haut, behavior: "smooth" }); } catch (e) { c.scrollTop = haut; }
+      root.clearTimeout(verif);                               // un doigt peut arrêter ce mouvement en route : on vérifie qu'il est arrivé
+      verif = root.setTimeout(function () { if (rangeeVue === b.y && Math.abs(c.scrollTop - haut) > 2) c.scrollTop = haut; }, 600);
     }
     /** amène la mesure m en vue (avant de commencer) */
     function vaMesure(m) { var b = boites[m]; rangeeVue = null; if (b) montre(b); }

@@ -3,6 +3,7 @@
    type "idee"    : { id, titre, texte }    → proposition ; le bouton « Ça m'intéresse » envoie « vote : <id> » dans la base en ligne.
    Les plus récentes en premier ; la page montre les 8 premières lignes. Changer ?v= dans index.html après une modification. */
 window.RT_JOURNAL = [
+  { date: "2026-12-29", type: "nouveau", titre: "Une erreur ne dérègle plus la suite", texte: "Après une faute, tes notes justes redeviennent vertes tout de suite. La page se met aussi à jour toute seule." },
   { date: "2026-12-29", type: "nouveau", titre: "La ligne suivante toujours visible", texte: "Dès que tu entres dans une ligne, elle monte en haut : tu vois déjà la suivante dessous et tu peux la préparer." },
   { date: "2026-12-29", type: "nouveau", titre: "Un anneau qui suit le rythme", texte: "L'anneau bleu passe sous chaque note à son heure. Ta frappe y pose un point : vert si elle est juste, rouge sinon." },
   { date: "2026-12-29", type: "nouveau", titre: "Dire les notes à voix haute", texte: "En « Rythme + notes » : coche « 🎤 Dire les notes », puis « Ma voix… ». Détache bien les notes." },
