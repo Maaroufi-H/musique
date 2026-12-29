@@ -205,3 +205,6 @@ qui reste sur son appareil tant qu'il ne le donne pas, et l'étudier sur l'ordin
 - 29/12/2026 (soir), version 20261229b : anneau bleu qui passe sous chaque note à son heure ; recalage automatique quand les frappes sont
   régulièrement décalées ; note liée refrappée expliquée et rouge à sa place ; page bien moins occupée pendant le jeu. Parti du premier vrai
   essai de l'élève (n° 20, score 39, erreurs surtout sur les mesures à notes liées). À regarder au prochain essai : `ecart`, `oubliees`, `en_trop`.
+
+- 29/12/2026 (soir), version 20261229c : la ligne suivante de la partition est toujours visible pendant le jeu (demande de l'élève).
+  Au prochain essai du n° 20, regarder si les notes oubliées baissent (25 à l'essai précédent) : c'est ce que ce changement doit améliorer.

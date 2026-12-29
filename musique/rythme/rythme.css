@@ -136,7 +136,12 @@ body.rt-voile-ouvert { overflow: hidden; }
   position: relative; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: auto; max-height: 70vh;
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
 }
-.rt-joue .rt-cadre { max-height: min(52vh, 460px); }
+/* pendant le jeu : la hauteur du cadre est calculée par rt-app.js (ajusteCadre) ; tout ce qui ne sert pas à jouer laisse sa place à la partition */
+.rt-joue .rt-cadre { max-height: 52vh; }
+.rt-joue .rt-outils, .rt-joue .rt-parle, .rt-joue #rtClavierAide { display: none; }
+.rt-joue .rt-tableau { margin-bottom: 6px; scroll-margin-top: 4px; }
+.rt-joue .rt-pave { margin-top: 0; padding: 6px 0 4px; }
+.rt-joue .rt-retour2:empty { display: none; }
 .rt-partition { position: relative; min-height: 110px; color-scheme: light; color: #1f2328; }
 /* Le dessin de la partition est lourd (des centaines de traits). Il a sa propre couche : quand autre chose change à l'écran pendant le jeu
    (le point sous la note, le battement, le texte « Parfait »), le navigateur ne le redessine pas. Sans cela, un téléphone lent passait
@@ -264,7 +269,15 @@ body.rt-voile-ouvert { overflow: hidden; }
   .rt-retour { font-size: 18px; }
   .rt-record { text-align: left; }
   .rt-actions .rt-btn { flex: 1 1 calc(50% - 10px); }
-  .rt-joue .rt-cadre { max-height: 40vh; }
+  /* téléphone, pendant le jeu : battements et retour sur une seule rangée, bouton un peu moins haut */
+  .rt-joue .rt-tableau { grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; padding: 6px 10px; min-height: 0; }
+  .rt-joue .rt-t { width: 28px; height: 28px; font-size: 14px; }
+  .rt-joue .rt-temps { gap: 4px; }
+  .rt-joue .rt-retour { font-size: 15px; line-height: 1.2; min-height: 2.4em; display: flex; align-items: center; }
+  .rt-joue .rt-retour2 { font-size: 12px; }
+  .rt-joue .rt-jauge { grid-column: 1 / -1; height: 26px; }
+  .rt-joue .rt-jauge-txt { display: none; }
+  .rt-joue .rt-frappe { min-height: 80px; }
   .rt-touche { min-height: 62px; font-size: 14px; }
   .rt-touche small { display: none; }
   .rt-score { font-size: 48px; }
@@ -276,8 +289,19 @@ body.rt-voile-ouvert { overflow: hidden; }
   .rt-chiffre b { font-size: 20px; }
 }
 /* pendant l'exercice, le bouton flottant « Notes » du site ne doit pas recouvrir les touches */
+body.rt-en-jeu .site-bar { position: static; }
 body.rt-en-jeu #nrBtn, body.rt-en-jeu #nrPan { display: none !important; }
 @media (max-width: 720px) { .site-bar { position: static; } }
+
+/* téléphone couché, fenêtre très basse */
+@media (max-height: 480px) {
+  .rt-joue .rt-tableau { padding: 3px 12px; min-height: 0; margin-top: 0; }
+  .rt-joue .rt-t { width: 26px; height: 26px; font-size: 13px; }
+  .rt-joue .rt-retour { font-size: 15px; } .rt-joue .rt-retour2, .rt-joue .rt-jauge-txt { display: none; }
+  .rt-joue .rt-jauge { height: 26px; }
+  .rt-joue .rt-frappe { min-height: 48px; } .rt-joue .rt-frappe small { display: none; }
+  .rt-joue .rt-touche { min-height: 46px; }
+}
 
 @media print { .rt-pave, .rt-actions, #rtChoix, #rtReglages, #rtAide { display: none; } }
 

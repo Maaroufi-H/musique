@@ -490,6 +490,7 @@
     var actif = etat === "jeu" || etat === "pause" || etat === "ecoute", occupe = actif || etat === "calibrage", notes = !!(E.ex && E.ex.evenements.length);
     $("rt").classList.toggle("rt-joue", etat === "jeu" || etat === "pause");
     doc.body.classList.toggle("rt-en-jeu", etat === "jeu" || etat === "pause");
+    ajusteCadre();
     $("rtCommencer").textContent = etat === "jeu" || etat === "pause" ? "■ Arrêter" : "▶ Commencer";
     $("rtCommencer").disabled = !notes || etat === "calibrage";
     $("rtPause").textContent = etat === "pause" ? "▶ Reprendre" : "⏸ Pause";
@@ -504,6 +505,20 @@
     $("rtCalibLancer").textContent = etat === "calibrage" ? "■ Arrêter" : dernierCalibrage ? "↺ Refaire la mesure" : "▶ Commencer le réglage";
     $("rtCalibEcran").classList.toggle("rt-en-mesure", etat === "calibrage");
     $("rtCalibFrappe").hidden = etat !== "calibrage" || !!(C && C.voix);
+  }
+
+  /** pendant le jeu, la partition prend toute la hauteur libre entre les battements et le bouton de frappe */
+  function ajusteCadre() {
+    var c = $("rtCadre");
+    if (!$("rt").classList.contains("rt-joue")) { c.style.maxHeight = ""; return; }
+    c.style.maxHeight = Math.max(120, root.innerHeight - $("rtTableau").offsetHeight - $("rtPave").offsetHeight - 22) + "px";
+  }
+
+  /** écran trop bas pour deux lignes (téléphone couché) : dessin un peu plus petit, sauf si l'élève a choisi lui-même la taille */
+  function deuxLignesVisibles() {
+    var libre = parseFloat($("rtCadre").style.maxHeight), faut = partition.deuxLignes();
+    if (reglages.zoom || !(libre > 0) || !faut || faut <= libre) return;
+    partition.redessine(Math.max(0.5, partition.zoom() * Math.max(0.72, libre / faut * 0.98)));
   }
 
   function prepareTemps(n, decompte) {
@@ -591,6 +606,7 @@
     partition.plages(pl);
     partition.regleDiscret(!reglages.aideVisuelle);           // sans l'aide : ni barre, ni note surlignée, ni couleurs pendant le jeu
     regleEtat(ecoute ? "ecoute" : "jeu");
+    deuxLignesVisibles();
     dit("Prépare-toi…", ""); dit2(""); jauge(null);
     if (doc.activeElement && doc.activeElement.blur && doc.activeElement !== doc.body) doc.activeElement.blur();
     if (!ecoute) $("rtTableau").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1379,10 +1395,12 @@
     doc.addEventListener("visibilitychange", function () { if (doc.hidden) { if (E.etat === "jeu") pause(); else if (E.etat === "ecoute" || E.etat === "calibrage") arrete(); } });
     var attente = 0;
     root.addEventListener("resize", function () {
+      ajusteCadre();
       root.clearTimeout(attente);
       attente = root.setTimeout(function () {
         if (!partition.largeurChangee()) return;
         partition.redessine(reglages.zoom || RT.partition.zoomPour($("rtPartition").clientWidth || 800));
+        if (E.etat === "jeu" || E.etat === "pause") deuxLignesVisibles();
         if (dernier) dessineEcarts(dernier);
       }, 300);
     });

@@ -118,6 +118,8 @@
 
     function dessine() {
       osmd.zoom = zoom;
+      var R = osmd.EngravingRules || osmd.rules;               // lignes rapprochées : la ligne suivante doit tenir à l'écran pendant le jeu
+      if (R) { R.MinSkyBottomDistBetweenSystems = 3; R.MinimumDistanceBetweenSystems = 4; R.PageTopMargin = 2; R.PageBottomMargin = 2; }
       osmd.render();
       largeurDessin = hote.clientWidth;
       releve(); pret = true;
@@ -451,16 +453,27 @@
       tete.style.height = l.boite.h + "px";
       montre(l.boite);
     }
-    /** garde visible la ligne de la mesure dont le rectangle est b */
+    /** hauteur (px) qu'il faut au cadre pour montrer n'importe quelle ligne ET la suivante en entier */
+    function deuxLignes() {
+      var l = [], h = 0;
+      boites.forEach(function (b) { if (b && !(l.length && Math.abs(l[l.length - 1].y - b.y) < 2)) l.push(b); });
+      l.forEach(function (b, k) { h = Math.max(h, k + 1 < l.length ? l[k + 1].y + l[k + 1].h - b.y : b.h); });
+      return h ? Math.ceil(h + 6) : 0;
+    }
+    /**
+     * Amène la ligne de la mesure b EN HAUT du cadre, dès qu'on y entre : la ligne suivante est alors toujours visible dessous, et on peut
+     * la lire d'avance (demande de l'owner, 29/12/2026 ; avant, la partition n'avançait que lorsque la ligne jouée ne se voyait plus).
+     */
     function montre(b) {
       var c = cadre();
       if (!c || rangeeVue === b.y) return;
       rangeeVue = b.y;
       if (c.scrollHeight <= c.clientHeight + 2) return;      // tout tient : rien à faire défiler
-      var haut = hote.offsetTop + b.y - 10, bas = haut + b.h + 20;
-      if (haut < c.scrollTop || bas > c.scrollTop + c.clientHeight - 0.25 * b.h) {
-        try { c.scrollTo({ top: Math.max(0, haut), behavior: "smooth" }); } catch (e) { c.scrollTop = Math.max(0, haut); }
-      }
+      var haut = Math.max(0, Math.min(c.scrollHeight - c.clientHeight, hote.offsetTop + b.y - 3));
+      // première ligne : on garde aussi ce qui est écrit au-dessus (vitesse), si la deuxième ligne tient quand même
+      if (boites[0] && Math.abs(b.y - boites[0].y) < 2 && b.y + deuxLignes() <= c.clientHeight) haut = 0;
+      if (Math.abs(haut - c.scrollTop) < 2) return;
+      try { c.scrollTo({ top: haut, behavior: "smooth" }); } catch (e) { c.scrollTop = haut; }
     }
     /** amène la mesure m en vue (avant de commencer) */
     function vaMesure(m) { var b = boites[m]; rangeeVue = null; if (b) montre(b); }
@@ -525,7 +538,7 @@
     function largeurChangee() { return pret && Math.abs(hote.clientWidth - largeurDessin) > 4; }
 
     return { affiche: affiche, redessine: redessine, largeurChangee: largeurChangee, colore: colore, marqueDuree: marqueDuree, marqueTrop: marqueTrop,
-             teinte: teinte, plage: plage, plages: plages, efface: efface, effaceDepuis: effaceDepuis, surligne: surligne, lecture: lecture, vaMesure: vaMesure,
+             teinte: teinte, plage: plage, plages: plages, efface: efface, effaceDepuis: effaceDepuis, surligne: surligne, lecture: lecture, vaMesure: vaMesure, deuxLignes: deuxLignes,
              montreBulle: montreBulle, fermeBulle: fermeBulle, regleDiscret: regleDiscret, temoin: temoin, guide: guide,
              zoom: function () { return zoom; }, pret: function () { return pret; }, _osmd: function () { return osmd; },
              /** pour les essais : nombre d'attaques retrouvées sur le dessin, rectangles, repères */
