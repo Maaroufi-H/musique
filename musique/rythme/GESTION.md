@@ -201,3 +201,7 @@ qui reste sur son appareil tant qu'il ne le donne pas, et l'étudier sur l'ordin
 | 29/12/2026 | Adresse commune demandée par l'élève : le jeu Pizzica, les partitions et le rythme à https://marof-technologies.pages.dev (nom choisi par lui). Le rythme y est servi à `/musique/rythme/`, avec le même serveur et la même base ; les anciennes adresses restent en service. Essayé sur l'ordinateur (bases d'essai) puis contrôlé en ligne sans rien écrire. |
 
 - 29/12/2026 : serveur corrigé (ouverture de la base jamais partagée entre deux visites) et remis en ligne aux deux adresses Cloudflare.
+
+- 29/12/2026 (soir), version 20261229b : anneau bleu qui passe sous chaque note à son heure ; recalage automatique quand les frappes sont
+  régulièrement décalées ; note liée refrappée expliquée et rouge à sa place ; page bien moins occupée pendant le jeu. Parti du premier vrai
+  essai de l'élève (n° 20, score 39, erreurs surtout sur les mesures à notes liées). À regarder au prochain essai : `ecart`, `oubliees`, `en_trop`.

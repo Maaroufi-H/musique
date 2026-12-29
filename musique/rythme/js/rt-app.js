@@ -52,6 +52,13 @@
   var libelles = null, retraitsClavier = [];
 
   function latS() { return reglages.latenceMs / 1000; }
+  /** retard du SON seul, tel que mesuré par le réglage : l'image (battements, anneau) se cale dessus. Ce que l'application corrige toute
+      seule d'après les frappes n'y entre pas : sinon l'image reculerait, l'élève la suivrait, et le décalage grandirait sans fin. */
+  function latImageS() { return (reglages.latenceSonMs != null ? reglages.latenceSonMs : reglages.latenceMs) / 1000; }
+  var AVANCE_IMAGE = 0.03;      // l'écran met un instant à montrer une image : on la demande un peu avant
+  var GRACE = 0.06;             // une frappe peut nous parvenir un peu tard : on attend avant de dire « oubliée »
+  /** décalage suivi pendant l'essai (s) */
+  function biaisS() { return J && J.suivi ? J.suivi.valeur() / 1000 : 0; }
   /** l'élève a choisi de DIRE le nom des notes (micro), et sa voix a été apprise */
   function parleVoulu() { return !!(RT.voix && RT.voix.veut && RT.voix.veut()); }
   /** mode « dire les notes » : de combien le juge attend avant de déclarer une note oubliée (un mot est reconnu après coup) */
@@ -378,6 +385,7 @@
     if (J && (E.etat === "jeu" || E.etat === "ecoute" || E.etat === "pause")) {      // changement de vitesse pendant l'exercice
       J.facteur = facteurDe(E.bpm); J.bpm = E.bpm; J.vitesseChangee = true;
       moteur.regleFacteur(J.facteur);                       // le juge suit : voir vitesseDuJuge()
+      poseGuide();
       if (J.robot && E.etat === "jeu" && J.courant) { videRobot(); planifieRobot(J.courant.a, J.courant.b); }
     }
   }
@@ -521,12 +529,12 @@
   /** arrête tout (jeu, écoute, calibrage) sans résultat */
   function arrete(silencieux) {
     jetonDepart++;
-    if (raf) { root.cancelAnimationFrame(raf); raf = 0; }
+    stoppeBoucle();
     videRobot();
     moteur.arrete(); arreteSonsTenus(); sons.coupe();
     var etait = E.etat;
     J = null; C = null;
-    partition.surligne(-1); partition.lecture(null); partition.temoin(null); partition.regleDiscret(false);
+    partition.surligne(-1); partition.lecture(null); partition.temoin(null); partition.guide(null); partition.regleDiscret(false);
     if (etait !== "repos" && E.ex) { partition.plage(E.de, E.a); if (dernier) partition.plages(dernier.run.plages); }
     if (E.etat !== "repos") regleEtat("repos");
     if (!silencieux && etait !== "repos") { dit(etait === "ecoute" ? "Écoute arrêtée." : etait === "calibrage" ? "Mesure arrêtée." : "Exercice arrêté.", ""); dit2(""); }
@@ -571,12 +579,13 @@
     J = { ecoute: !!ecoute, plages: pl, iPlage: 0, notes: notes, niveau: n, facteur: f, mode: E.mode, bpm: E.bpm, vitesseChangee: false,
           complet: pl.length === 1 && pl[0][0] === 0 && pl[0][1] === ex.mesures.length - 1,
           ouvertes: {}, arrets: {}, reels: {}, fileTemps: [], iNote: 0, surlignee: -1, courant: null, juge: null, robot: robot, aFrappe: false, enDecompte: false, images: 0, retour: null,
-          temoin: null, tDebut: horloge.maintenant(), source: "", parle: !!parle, retardVoix: parle ? retardVoixS() : 0 };
+          temoin: null, suivi: null, tDebut: horloge.maintenant(), source: "", parle: !!parle, retardVoix: parle ? retardVoixS() : 0 };
     if (!ecoute) {
       J.juge = SC.juge({ notes: notes, silences: ex.silences.filter(function (s) { return dans(s.mesure); }), niveau: n, facteur: f, mode: E.mode,
                          // à la voix : on ne dit pas « dièse », et un mot n'a pas de « relâchement »
                          exigerAlterations: parle ? false : reglages.exigerAlterations, jugerDurees: E.mode === 2 && reglages.jugerDurees && !parle,
                          mesureDe: function (s) { return ex.mesureDe(ex.carte.qDe(s)); } });
+      if (!parle && (!robot || robot.adapte)) J.suivi = SC.suiviDecalage();
       dernier = null; partition.efface(); $("rtResultats").hidden = true; $("rtLegende").hidden = true;
     }
     partition.plages(pl);
@@ -588,8 +597,9 @@
     sons.regleVolume(reglages.volume);
     var jeton = ++jetonDepart;
     quandSonPret(function () { return jeton === jetonDepart && !!J; }, function () {
+      sons.prepare(instrument());
       lancePlage(0, pl[0][0]);
-      if (!raf) raf = root.requestAnimationFrame(boucle);
+      prochaine();
     });
     return true;
   }
@@ -616,7 +626,7 @@
     dec.forEach(function (d) { plan.push({ s: d.s, type: "clic", n: d.n, fort: d.fort, decompte: true, total: nA }); });
     M.battements(ex, a, b).forEach(function (t) { plan.push({ s: t.s, type: "clic", n: t.n, fort: t.fort, decompte: false, total: nbTemps(ex.mesures[t.mesure]) }); });
     if (J.ecoute) J.notes.forEach(function (e) { if (e.mesure >= a && e.mesure <= b) plan.push({ s: e.s, type: "note", ev: e }); });
-    var queue = J.ecoute ? 0.05 : ((J.niveau.fenetre + 80) / 1000 + Math.max(0, latS()) + J.retardVoix) * J.facteur;
+    var queue = J.ecoute ? 0.05 : ((J.niveau.fenetre + 220) / 1000 + Math.max(0, latS()) + J.retardVoix) * J.facteur;
     J.iPlage = k;
     J.courant = { a: a, b: b, sDeb: sDeb, sFin: sFin, sEntree: dec.length ? dec[0].s : sDeb };
     J.fileTemps = []; J.surlignee = -1; J.enDecompte = false; finMoteur = false;
@@ -625,7 +635,34 @@
     if (J.temoin) cacheTemoin();                              // nouveau passage (autres mesures, reprise) : on repart sans point
     partition.surligne(-1); partition.vaMesure(a);
     moteur.demarre({ sDepart: J.courant.sEntree, sFin: sFin + queue, plan: plan, facteur: J.facteur, delai: 0.35 });
+    poseGuide();
     if (J.robot) planifieRobot(a, b);
+  }
+  /** donne d'avance à l'affichage l'heure de passage de l'anneau sous chaque note du passage en cours */
+  function poseGuide() {
+    if (!J || !J.courant || moteur.etat() !== "marche") return;
+    if (!J.ecoute && !reglages.anneau) { partition.guide(null); return; }
+    var c = J.courant, d = latImageS() - AVANCE_IMAGE;
+    partition.guide(J.notes.filter(function (e) { return e.mesure >= c.a && e.mesure <= c.b; })
+      .map(function (e) { return { i: e.i, t: (moteur.tDe(e.s) + d) * 1000 }; }), J.ecoute);
+  }
+
+  /**
+   * Passage suivant de la boucle. Pendant le jeu, rien ne bouge à l'écran par elle (l'anneau avance seul, le point suit la frappe) :
+   * une trentaine de passages par seconde suffisent, et un réveil pile pour chaque battement. La page reste libre pour les frappes.
+   */
+  function prochaine() {
+    if (raf) return;
+    if (E.etat === "jeu" && !reglages.aideVisuelle && J) {
+      var att = 0.033;
+      if (J.fileTemps.length) att = Math.min(att, J.fileTemps[0].te + latImageS() - AVANCE_IMAGE - horloge.maintenant());
+      raf = { m: root.setTimeout(boucle, Math.max(4, att * 1000)) };
+    } else raf = { i: root.requestAnimationFrame(boucle) };
+  }
+  function stoppeBoucle() {
+    if (!raf) return;
+    if (raf.m != null) root.clearTimeout(raf.m); else root.cancelAnimationFrame(raf.i);
+    raf = 0;
   }
 
   /** le moteur annonce, un peu à l'avance, chaque clic (et chaque note du modèle) avec son heure exacte */
@@ -653,7 +690,7 @@
     raf = 0;
     if (C) { boucleCalibrage(); return; }
     if (!J || (E.etat !== "jeu" && E.etat !== "ecoute")) return;
-    var t = horloge.maintenant(), tv = t - latS(), ex = E.ex, c = J.courant;
+    var t = horloge.maintenant(), tv = t - latImageS() + AVANCE_IMAGE, tj = t - latS() - Math.max(0, biaisS()) - GRACE, ex = E.ex, c = J.courant;
     J.images++;
     if (J.retour && J.images > J.retour.image) ecritRetour();  // le texte de la frappe précédente : une image après le point
     moteur.tic();                                             // en plus du minuteur : si l'un des deux est ralenti par le navigateur, l'autre prépare les sons
@@ -665,14 +702,14 @@
         while (J.iNote < J.notes.length && J.notes[J.iNote].s <= s + 1e-6 && J.notes[J.iNote].mesure <= c.b) J.iNote++;
         var n = J.iNote > 0 ? J.notes[J.iNote - 1] : null;
         var idx = n && n.mesure >= c.a && n.s + n.ds > s ? n.i : -1;
-        if (idx !== J.surlignee) { J.surlignee = idx; partition.surligne(idx); if (J.ecoute && idx >= 0) partition.temoin(idx, "modele"); }
+        if (idx !== J.surlignee) { J.surlignee = idx; partition.surligne(idx); }
         partition.lecture(ex.carte.qDe(Math.min(s, c.sFin - 1e-6)));
       } else partition.lecture(ex.mesures[c.a].q);
       // à la voix, un mot n'est reconnu qu'un peu après avoir été dit : le juge attend d'autant avant de déclarer une note oubliée
-      if (J.juge) { vitesseDuJuge(tv); J.juge.avance(J.parle ? moteur.sA(tv - J.retardVoix) : s).forEach(noteOubliee); }
+      if (J.juge && moteur.sA(tj) >= c.sDeb) { vitesseDuJuge(tj); J.juge.avance(moteur.sA(J.parle ? tj - J.retardVoix : tj)).forEach(noteOubliee); }
     }
     if (finMoteur) { finMoteur = false; finPlage(); if (!J) return; }
-    raf = root.requestAnimationFrame(boucle);
+    prochaine();
   }
   /** le juge exprime les écarts en vraies millisecondes : il lui faut la vitesse en vigueur à l'heure t */
   function vitesseDuJuge(t) { if (J && J.juge && moteur.etat() === "marche") J.juge.regleFacteur(moteur.facteurA(t)); }
@@ -691,12 +728,28 @@
    * qui ne tombe sur aucune note. Un seul point à la fois. Il RESTE sous sa note en attendant la suivante : c'est la frappe
    * suivante (ou la note suivante, si elle est oubliée) qui le fait passer sous la nouvelle note. Il ne s'éteint plus entre deux notes.
    */
-  function poseTemoin(i, juste) {
+  function poseTemoin(i, juste, q) {
     if (!J || !E.ex || !(i >= 0)) return;
     J.temoin = { i: i, juste: !!juste };
-    partition.temoin(i, juste ? "juste" : "faux");
+    partition.temoin(i, juste ? "juste" : "faux", q);
   }
   function cacheTemoin() { if (J) J.temoin = null; partition.temoin(null); }
+  /**
+   * Suite d'une note liée près de l'instant s : { q } ou null. On ne la refrappe pas, et beaucoup d'élèves le font (essai de l'owner
+   * du 29/12/2026 : les mesures à liaisons étaient toutes rouges, sans explication).
+   */
+  function noteLiee(s) {
+    var ex = E.ex, m = null, d = 0.2 * J.facteur;
+    J.notes.forEach(function (e) {
+      if (e.s > s + 0.01 || e.s + e.ds < s - d) return;
+      (e.sources || []).forEach(function (o) {
+        if (!o.suite) return;
+        var q = ex.mesures[o.m].q + o.pos, x = Math.abs(ex.carte.sDe(q) - s);
+        if (x < d) { d = x; m = { q: q }; }
+      });
+    });
+    return m;
+  }
   /** l'attaque la plus proche de l'instant s, parmi les mesures en cours de jeu (−1 : aucune) */
   function noteProche(s) {
     var c = J.courant, m = -1, d = Infinity;
@@ -741,7 +794,7 @@
     if (E.etat !== "jeu" || !J || !J.juge) return;
     if (voix && !J.parle) return;
     J.source = a.source || J.source;
-    var lat = voix ? reglages.latenceVoixMs / 1000 : latS();
+    var lat = voix ? reglages.latenceVoixMs / 1000 : latS() + biaisS();
     var enMarche = moteur.etat() === "marche", s = enMarche ? moteur.sA(a.t - lat) : null, c = J.courant;
     if (reglages.sonFrappes && !voix) {                       // pas de son pour un mot : il sortirait en retard et reviendrait dans le micro
       if (J.mode === 2 && a.note) J.arrets[a.cle] = sons.note(null, null, midiPour(a.note, s), 0.28); else sons.frappe(null, instrument(), 0.45);
@@ -750,6 +803,10 @@
     if (!enMarche || !c) return;
     vitesseDuJuge(a.t - lat);
     if (s < c.sDeb - J.niveau.fenetre / 1000 * moteur.facteurA(a.t - lat)) return;    // pendant le décompte : rien n'est jugé
+    if (J.suivi) {
+      suitDecalage(a.t - latS());
+      s = moteur.sA(a.t - latS() - biaisS());               // décalage tenant compte de cette frappe
+    }
     var r = J.juge.frappe({ s: s, nom: a.note ? a.note.nom : null, pc: a.note ? a.note.pc : null, etiquette: a.note ? a.note.etiquette : null });
     J.ouvertes[a.cle] = r.id; J.aFrappe = true;
     if (r.type === "note") {
@@ -758,11 +815,21 @@
       poseTemoin(r.i, (r.classe === "parfait" || r.classe === "bon") && r.hauteur !== "fausse" && r.hauteur !== "alteration");
       partition.colore(r.i, r.hauteur === "fausse" ? "fausse" : r.hauteur === "alteration" ? "alteration" : r.classe);
       retourPlusTard(SC.phrase(r), r.ecartMs, J.juge.seuilsDe(r.k));
-    } else {                                                  // frappe qui ne tombe sur aucune note : point rouge sous la note la plus proche
-      poseTemoin(noteProche(s), false);
+    } else {                                                  // frappe qui ne tombe sur aucune note à jouer : point rouge à SA place,
+      var liee = noteLiee(s);                                 // jamais sous une note voisine, qui était peut-être juste
+      r.liee = !!liee;
+      poseTemoin(noteProche(s), false, liee ? liee.q : E.ex.carte.qDe(borne(s, c.sDeb, c.sFin - 1e-6)));
       partition.marqueTrop(E.ex.carte.qDe(s));
       retourPlusTard(SC.phrase(r), null, null);
     }
+  }
+  /** nourrit le suivi du décalage : écart brut avec la note la plus proche, si elle est assez isolée pour qu'il n'y ait pas de doute */
+  function suitDecalage(t) {
+    var s = moteur.sA(t), f = moteur.facteurA(t), N = J.notes, k = -1, d = Infinity;
+    for (var j = Math.max(0, J.iNote - 6); j < N.length && N[j].s < s + 1; j++) { var e = Math.abs(N[j].s - s); if (e < d) { d = e; k = j; } }
+    if (k < 0) return;
+    var voisin = Math.min(k > 0 ? N[k].s - N[k - 1].s : Infinity, k + 1 < N.length ? N[k + 1].s - N[k].s : Infinity) / f, ec = (s - N[k].s) / f;
+    if (voisin >= 0.3 && Math.abs(ec) <= Math.min(0.25, 0.5 * voisin)) J.suivi.ajoute(ec * 1000);
   }
   function surRelache(a) {
     if (J && J.arrets[a.cle]) { try { J.arrets[a.cle](); } catch (e) { /* déjà arrêté */ } delete J.arrets[a.cle]; }
@@ -771,8 +838,9 @@
     if (id == null) return;
     delete J.ouvertes[a.cle];
     if (moteur.etat() !== "marche") return;
-    vitesseDuJuge(a.t - latS());
-    var r = J.juge.relache(id, moteur.sA(a.t - latS()));
+    var tr = a.t - latS() - biaisS();
+    vitesseDuJuge(tr);
+    var r = J.juge.relache(id, moteur.sA(tr));
     if (r && (r.duree === "courte" || r.duree === "longue")) {
       partition.marqueDuree(r.i, r.duree);
       var tenue = SC.phrase(r).texte + " (tenue " + Math.round(r.tenueMs) + " ms, écrite " + Math.round(r.attenduMs) + " ms)";
@@ -799,10 +867,10 @@
     if (finMoteur || moteur.etat() === "fini") return;       // la dernière mesure vient de finir : le résultat arrive
     var c = J.courant, s = moteur.etat() === "marche" ? moteur.sA(horloge.maintenant() - latS()) : c.sDeb;
     moteur.pause(); videRobot(); arreteSonsTenus(); sons.coupe();
-    if (raf) { root.cancelAnimationFrame(raf); raf = 0; }
+    stoppeBoucle();
     J.mPause = borne(E.ex.mesureDe(E.ex.carte.qDe(borne(s, c.sDeb, c.sFin - 1e-6))), c.a, c.b);
     regleEtat("pause");
-    partition.lecture(null); cacheTemoin(); J.retour = null;
+    partition.lecture(null); partition.guide(null); cacheTemoin(); J.retour = null;
     dit("Pause. La reprise se fera au début de " + laMesure(J.mPause) + ", après un décompte.", ""); dit2("");
   }
   function reprend() {
@@ -824,7 +892,7 @@
     var jeton = ++jetonDepart;
     quandSonPret(function () { return jeton === jetonDepart && !!J; }, function () {
       lancePlage(J.iPlage, m);
-      if (!raf) raf = root.requestAnimationFrame(boucle);
+      prochaine();
     });
   }
 
@@ -834,8 +902,8 @@
     arreteSonsTenus(); videRobot();
     var res = run.juge.resultats();
     J = null;
-    if (raf) { root.cancelAnimationFrame(raf); raf = 0; }
-    partition.surligne(-1); partition.lecture(null); partition.temoin(null); partition.regleDiscret(false);
+    stoppeBoucle();
+    partition.surligne(-1); partition.lecture(null); partition.temoin(null); partition.guide(null); partition.regleDiscret(false);
     prepareTemps(nbTemps(E.ex.mesures[run.plages[0][0]]), false); jauge(null);
     dernier = { run: run, res: res, enregistre: false };
     regleEtat("repos");
@@ -930,7 +998,7 @@
       finMoteur = false;
       // à la voix, le dernier mot est reconnu un peu après avoir été dit : on attend plus longtemps avant de conclure
       moteur.demarre({ sDepart: 0, sFin: (CAL_ECOUTE + CAL_FRAPPES) * CAL_PERIODE + (C.voix ? 0.9 : 0.35), plan: plan, facteur: 1, delai: 0.4 });
-      if (!raf) raf = root.requestAnimationFrame(boucle);
+      prochaine();
     });
   }
   function boucleCalibrage() {
@@ -943,7 +1011,7 @@
       : "À toi : frappe avec chaque clic. Frappes : " + Math.min(C.comptees, CAL_FRAPPES) + " sur " + CAL_FRAPPES;
     if (txt !== C.txt) { C.txt = txt; $("rtCalibSuivi").textContent = txt; }
     if (finMoteur) { finMoteur = false; finCalibrage(); return; }
-    raf = root.requestAnimationFrame(boucle);
+    prochaine();
   }
   function finCalibrage() {
     var r = SC.calibrage(C.frappes, C.clics), msg, voix = !!C.voix;
@@ -959,7 +1027,7 @@
       $("rtCalibFermer").textContent = "C'est bon";
       boutonsCalibrage(true);
     } else if (r.n >= 8) {
-      reglages.latenceMs = borne(r.medianeMs, -150, 500); reglages.calibreLe = aujourdHui(); reglages.calibrageVu = true;
+      reglages.latenceMs = reglages.latenceSonMs = borne(r.medianeMs, -150, 500); reglages.calibreLe = aujourdHui(); reglages.calibrageVu = true;
       magasin.enregistreReglages(reglages); $("rtLatence").value = reglages.latenceMs;
       msg = "Décalage mesuré : " + r.medianeMs + " ms sur " + r.n + " frappes (régularité : ± " + r.dispersionMs + " ms). C'est enregistré." +
             (r.dispersionMs > 40 ? " Tes frappes étaient irrégulières : refais la mesure pour être sûr." : "");
@@ -975,9 +1043,18 @@
    * Après un essai : si presque toutes les frappes sont décalées du même côté, et régulièrement, c'est l'appareil et non l'élève.
    * On le dit, et on propose de corriger d'un geste.
    */
+  function gardeRetardSon() { if (reglages.latenceSonMs == null) reglages.latenceSonMs = reglages.latenceMs; }
   function avisDecalage(d) {
     var hote = $("rtAvisDecalage"), N = d.res.notes.length, corr = null, txt = "", voix = !!(d.run.parle && d.run.source === "voix");
     vide(hote); hote.hidden = true;
+    // décalage suivi pendant l'essai : on le garde pour les prochaines fois, et on le dit
+    var suivi = d.run.suivi, b = suivi ? Math.round(suivi.valeur()) : 0;
+    if (suivi && !d.run.decalageGarde && suivi.nombre() >= 12 && Math.abs(b) >= 15) {
+      d.run.decalageGarde = true; gardeRetardSon();
+      reglages.latenceMs = borne(reglages.latenceMs + b, -150, 500); magasin.enregistreReglages(reglages); $("rtLatence").value = reglages.latenceMs;
+      hote.appendChild(el("p", null, "Tes frappes arrivaient régulièrement " + Math.abs(b) + " ms " + (b > 0 ? "après" : "avant") + " le clic. L'application s'est réglée toute seule là-dessus : rien à faire."));
+      hote.hidden = false; return;
+    }
     var ec = d.res.notes.filter(function (r) { return r.etat === "jouee" && r.ecartMs != null; }).map(function (r) { return r.ecartMs; });
     if (ec.length >= 6) {
       var med = SC.mediane(ec), disp = SC.mediane(ec.map(function (e) { return Math.abs(e - med); }));
@@ -1004,6 +1081,7 @@
           if (RT.voix && RT.voix.maj) RT.voix.maj();
           return;
         }
+        gardeRetardSon();
         reglages.latenceMs = borne(reglages.latenceMs + corr, -150, 500); reglages.calibreLe = aujourdHui(); reglages.calibrageVu = true;
         magasin.enregistreReglages(reglages); $("rtLatence").value = reglages.latenceMs;
         vide(hote); hote.appendChild(el("p", null, "C'est corrigé (décalage de l'appareil : " + reglages.latenceMs + " ms). Rejoue l'exercice pour voir."));
@@ -1246,7 +1324,7 @@
 
     // réglages
     $("rtLatence").value = reglages.latenceMs; $("rtExiger").checked = !!reglages.exigerAlterations; $("rtDurees").checked = !!reglages.jugerDurees;
-    $("rtMetronome").checked = !!reglages.metronome; $("rtAideVisuelle").checked = !!reglages.aideVisuelle; $("rtVolume").value = Math.round(reglages.volume * 100);
+    $("rtMetronome").checked = !!reglages.metronome; $("rtAideVisuelle").checked = !!reglages.aideVisuelle; $("rtAnneau").checked = !!reglages.anneau; $("rtVolume").value = Math.round(reglages.volume * 100);
     // son de la frappe : « Aucun son » ou un instrument ; le bouton à côté le fait entendre
     var choixInstr = $("rtInstrument");
     [{ cle: "aucun", nom: "Aucun son" }].concat(RT.moteur.INSTRUMENTS).forEach(function (x) {
@@ -1264,8 +1342,8 @@
     $("rtInstrumentEssai").disabled = !reglages.sonFrappes;
     $("rtInstrumentEssai").addEventListener("click", essaieInstrument);
     $("rtVibration").checked = !!reglages.vibration; $("rtVibrationBloc").hidden = !(root.navigator && root.navigator.vibrate && magasin.tactile());
-    $("rtLatence").addEventListener("change", function () { reglages.latenceMs = borne(Math.round(+this.value) || 0, -150, 500); this.value = reglages.latenceMs; magasin.enregistreReglages(reglages); });
-    [["rtExiger", "exigerAlterations"], ["rtDurees", "jugerDurees"], ["rtMetronome", "metronome"], ["rtAideVisuelle", "aideVisuelle"], ["rtVibration", "vibration"]].forEach(function (p) {
+    $("rtLatence").addEventListener("change", function () { reglages.latenceMs = reglages.latenceSonMs = borne(Math.round(+this.value) || 0, -150, 500); this.value = reglages.latenceMs; magasin.enregistreReglages(reglages); });
+    [["rtExiger", "exigerAlterations"], ["rtDurees", "jugerDurees"], ["rtMetronome", "metronome"], ["rtAideVisuelle", "aideVisuelle"], ["rtAnneau", "anneau"], ["rtVibration", "vibration"]].forEach(function (p) {
       $(p[0]).addEventListener("change", function () { reglages[p[1]] = this.checked; magasin.enregistreReglages(reglages); });
     });
     $("rtVolume").addEventListener("input", function () { reglages.volume = borne(+this.value / 100, 0, 1); sons.regleVolume(reglages.volume); magasin.enregistreReglages(reglages); });

@@ -106,6 +106,7 @@ body.rt-voile-ouvert { overflow: hidden; }
 .rt-tableau {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px 22px; align-items: center;
   background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 14px 0 12px; min-height: 78px;
+  position: relative; contain: layout paint style; will-change: transform;      /* sa propre couche : ses textes ne font pas redessiner la page */
 }
 .rt-temps { display: flex; gap: 8px; flex-wrap: wrap; }
 .rt-t {
@@ -149,6 +150,12 @@ body.rt-voile-ouvert { overflow: hidden; }
   position: absolute; left: 0; top: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
   box-shadow: 0 0 0 2px #fff; opacity: 0; will-change: transform, opacity;
 }
+/* l'anneau : la note à jouer maintenant. Il avance en mesure, tout seul (animation préparée d'avance) ; le point se pose dedans. */
+.rt-guide {
+  position: absolute; left: 0; top: 0; border-radius: 50%; border: 3px solid #1f6fb4; box-sizing: border-box; opacity: 0; will-change: transform;
+}
+.rt-guide.rt-guide-la { opacity: 1; }
+.rt-guide.rt-guide-modele { background: #1f6fb4; }
 .rt-temoin-juste { background: #1aa33f; }
 .rt-temoin-faux { background: #d81b1b; }
 .rt-temoin-modele { background: #1f6fb4; }

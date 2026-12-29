@@ -74,7 +74,7 @@
       return { i: n.i, mesure: n.mesure, etat: "attente", sFrappe: null, ecartMs: null, classe: null, sens: null, precision: 0,
                seuils: null, hauteur: null, joue: null, tenueMs: null, attenduMs: null, duree: null };
     });
-    var enTrop = [], frappes = {}, idSuivant = 1, base = 0;
+    var enTrop = [], frappes = {}, idSuivant = 1, base = 0, plancher = -Infinity;
 
     function ms(ds) { return ds / facteur * 1000; }
     function voisinMs(k) {
@@ -105,10 +105,14 @@
       var id = idSuivant++, k, meilleur = -1, dMin = Infinity, d, se;
       // une nouvelle frappe termine la note encore tenue (jeu lié, touches différentes)
       Object.keys(frappes).forEach(function (c) { if (!frappes[c].relachee && frappes[c].k >= 0) fermeFrappe(c, h.s); });
-      for (k = base; k < N; k++) {
+      // La frappe porte l'heure où elle a été FAITE. Si la page était occupée, elle nous arrive plus tard, parfois après que la note a
+      // été déclarée oubliée : on regarde donc aussi en arrière, et une note « oubliée » trop vite redevient jouée.
+      var k0 = base;
+      while (k0 > 0 && notes[k0 - 1].s >= plancher && ms(h.s - notes[k0 - 1].s) <= niveau.fenetre) k0--;
+      for (k = k0; k < N; k++) {
         d = ms(h.s - notes[k].s);                           // > 0 : en retard ; < 0 : en avance
         if (d < -niveau.fenetre - 1) break;
-        if (res[k].etat !== "attente") continue;
+        if (res[k].etat === "jouee") continue;
         se = seuilsDe(k);
         if (Math.abs(d) <= se.fenetre && Math.abs(d) < dMin) { dMin = Math.abs(d); meilleur = k; }
       }
@@ -154,6 +158,7 @@
      */
     function reculeA(S) {
       var k, lim = S - 1e-9;
+      plancher = lim;                                       // ce qui précède la reprise ne peut plus changer
       Object.keys(frappes).forEach(function (c) {
         if (frappes[c].s >= lim) delete frappes[c];
         else if (!frappes[c].relachee) fermeFrappe(c, S);
@@ -260,7 +265,7 @@
   /** r : résultat de juge.frappe() → { texte, ton : 'ok' | 'moyen' | 'mauvais' } */
   function phrase(r) {
     if (!r) return { texte: "", ton: "" };
-    if (r.type === "trop") return { texte: r.silence >= 0 ? "Frappe en trop (pendant un silence)" : "Frappe en trop", ton: "mauvais" };
+    if (r.type === "trop") return { texte: r.liee ? "Note liée : elle continue, on ne la refrappe pas" : r.silence >= 0 ? "Frappe en trop (pendant un silence)" : "Frappe en trop", ton: "mauvais" };
     if (r.type === "oubli") return { texte: "Note oubliée", ton: "mauvais" };
     if (r.type === "duree") {
       if (r.duree === "courte") return { texte: "Durée : trop courte", ton: "moyen" };
@@ -288,6 +293,25 @@
   // ------------------------------------------------------------------
   // Calibrage de la latence : l'élève frappe en même temps que des clics
   // ------------------------------------------------------------------
+  /**
+   * SUIVI DU DÉCALAGE pendant le jeu. Si les dernières frappes tombent toutes du même côté, avec régularité, c'est l'appareil (son,
+   * écran, casque) et non l'élève : le juge se recale tout seul, peu à peu. ajoute(ecartMs) reçoit l'écart BRUT avec la note la plus
+   * proche ; valeur() rend le décalage à enlever (ms). Des frappes irrégulières ne changent rien.
+   */
+  function suiviDecalage() {
+    var l = [], b = 0, n = 0, MAX = 160;
+    return {
+      ajoute: function (e) {
+        l.push(e); n++; if (l.length > 9) l.shift();
+        if (l.length < 5) return b;
+        var m = mediane(l), ec = l.map(function (x) { return Math.abs(x - m); }).sort(function (x, y) { return x - y; });
+        if (ec[Math.floor(0.75 * (ec.length - 1))] <= 45 && Math.abs(m - b) > 12) b = Math.max(-MAX, Math.min(MAX, b + 0.6 * (m - b)));
+        return b;
+      },
+      valeur: function () { return b; }, nombre: function () { return n; }
+    };
+  }
+
   function mediane(v) {
     if (!v.length) return 0;
     var t = v.slice().sort(function (a, b) { return a - b; }), m = t.length >> 1;
@@ -309,7 +333,7 @@
     return { n: ecarts.length, medianeMs: Math.round(med), dispersionMs: Math.round(mediane(ecarts.map(function (e) { return Math.abs(e - med); }))), ecarts: ecarts };
   }
 
-  RT.score = { NIVEAUX: NIVEAUX, mediane: mediane, calibrage: calibrage, seuils: seuils, precision: precision, classe: classe, sens: sens, jugeHauteur: jugeHauteur,
+  RT.score = { suiviDecalage: suiviDecalage, NIVEAUX: NIVEAUX, mediane: mediane, calibrage: calibrage, seuils: seuils, precision: precision, classe: classe, sens: sens, jugeHauteur: jugeHauteur,
                jugeDuree: jugeDuree, juge: juge, synthese: synthese, phrase: phrase, detail: detail, msTxt: msTxt };
   if (typeof module !== "undefined" && module.exports) module.exports = RT.score;
 })(typeof window !== "undefined" ? window : globalThis);

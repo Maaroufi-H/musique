@@ -134,10 +134,12 @@
     // aideVisuelle : barre de lecture, note surlignée et couleurs pendant le jeu (non par défaut : seul le point sous la note) ;
     // v : version des réglages gardés (3 depuis le 28/12/2026)
     var REGLAGES_DEFAUT = { niveau: "normal", latenceMs: 0, exigerAlterations: true, jugerDurees: true, metronome: true, sonFrappes: true, instrument: "bois",
-                            aideVisuelle: false, vibration: false,
+                            aideVisuelle: false, anneau: true, vibration: false,
                             // voix : dire le nom des notes au micro (mode « Rythme + notes ») ; latenceVoixMs : retard du micro, mesuré à part
                             voix: false, latenceVoixMs: 60, voixRegleLe: "",
-                            volume: 0.8, zoom: 0, affichage: "origine", calibreLe: "", calibrageVu: false, v: 3 };
+                            volume: 0.8, zoom: 0, affichage: "origine", calibreLe: "", calibrageVu: false,
+                            latenceSonMs: null,             // retard du son seul, mesuré par le réglage : sert à l'image (voir latImageS dans rt-app.js)
+                            v: 3 };
     /** téléphone ou tablette : le doigt est le pointeur principal */
     function tactile() { try { return !!(root.matchMedia && root.matchMedia("(pointer: coarse)").matches); } catch (e) { return false; } }
     function reglages() {
@@ -149,11 +151,12 @@
       // les téléphones le 27/12 (version 2), parce qu'il y sort avec un retard que la page ne peut pas enlever : pour des réglages
       // gardés avant la version 3, il est donc remis une fois. L'élève peut choisir « Aucun son », et ce choix est gardé.
       if (!(r.v >= 3)) o.sonFrappes = true;
-      o.sonFrappes = !!o.sonFrappes; o.aideVisuelle = !!o.aideVisuelle;
+      o.sonFrappes = !!o.sonFrappes; o.aideVisuelle = !!o.aideVisuelle; o.anneau = o.anneau !== false;
       o.instrument = typeof o.instrument === "string" && o.instrument ? o.instrument : "bois";
       o.v = 3; o.calibreLe = typeof o.calibreLe === "string" ? o.calibreLe : ""; o.calibrageVu = !!o.calibrageVu; o.vibration = !!o.vibration;
       if (!RT.score || !RT.score.NIVEAUX[o.niveau]) o.niveau = "normal";
       o.latenceMs = Math.max(-150, Math.min(500, Math.round(+o.latenceMs || 0)));
+      o.latenceSonMs = o.latenceSonMs != null && isFinite(+o.latenceSonMs) ? Math.max(-150, Math.min(500, Math.round(+o.latenceSonMs))) : null;
       o.voix = !!o.voix; o.voixRegleLe = typeof o.voixRegleLe === "string" ? o.voixRegleLe : "";
       o.latenceVoixMs = Math.max(-150, Math.min(700, Math.round(isFinite(+o.latenceVoixMs) ? +o.latenceVoixMs : 60)));
       return o;

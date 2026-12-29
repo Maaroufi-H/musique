@@ -6,7 +6,7 @@
 <title>Rhythm Trainer : rythme et solfège</title>
 <link rel="stylesheet" href="../../assets/site.css">
 <link rel="stylesheet" href="../../assets/hub.css">
-<link rel="stylesheet" href="rythme.css?v=20261229a">
+<link rel="stylesheet" href="rythme.css?v=20261229b">
 </head>
 <body>
 <header class="site-bar"><div class="in">
@@ -254,9 +254,11 @@
       </div>
       <div class="rt-reglage">
         <label><input type="checkbox" id="rtAideVisuelle"> <b>Barre de lecture et couleurs pendant le jeu</b></label>
-        <p class="rt-note">Décoché (conseillé) : rien ne bouge sur la partition, c'est toi qui lis. À chaque frappe, un point vient sous la note :
+        <p class="rt-note">Décoché (conseillé) : ni barre ni couleurs sur les notes. À chaque frappe, un point vient sous la note :
         vert si elle est frappée au bon moment, rouge sinon ; il y reste jusqu'à ta frappe suivante. Les couleurs de toutes les notes arrivent à la fin.
         Coché : une barre avance sur la partition et chaque note se colore tout de suite (plus facile, mais on suit la barre au lieu de lire).</p>
+        <label><input type="checkbox" id="rtAnneau"> <b>Anneau bleu qui suit le rythme</b></label>
+        <p class="rt-note">Il passe sous chaque note au moment où il faut la jouer. Décoche-le pour t'exercer à lire sans aide.</p>
       </div>
     </div>
   </details>
@@ -347,10 +349,10 @@
         Quand les notes sont très rapprochées, la tolérance se resserre toute seule.</li>
         <li>Les notes oubliées, les frappes en trop, les silences respectés.</li>
         <li>Pendant le jeu, un point sous la note te répond à chaque frappe : <b>vert</b> = frappée au bon moment, <b>rouge</b> = sinon
-        (trop tôt, trop tard, mauvaise note, note oubliée, ou frappe qui ne tombe sur aucune note). Le point reste sous sa note en attendant
+        (trop tôt, trop tard, mauvaise note, note oubliée, ou frappe qui ne tombe sur aucune note). Une <b>note liée</b> ne se refrappe pas : elle continue. Le point reste sous sa note en attendant
         la suivante : à ta frappe suivante, il quitte l'ancienne note et vient sous la nouvelle, vert ou rouge. Une note oubliée reçoit
-        un point rouge dès qu'il est trop tard pour la frapper. Aucune barre ne montre où on en est : il faut compter et lire.
-        Pendant « Écouter », un point bleu montre la note que l'application joue.</li>
+        un point rouge dès qu'il est trop tard pour la frapper. L'<b>anneau bleu</b> passe sous chaque note à son heure ;
+        il se décoche dans les réglages. Pendant « Écouter », un point bleu montre la note que l'application joue.</li>
         <li>En mode « Rythme + notes » : le nom de la note, le dièse ou le bémol, et la durée tenue, chacun à part.</li>
       </ul>
       <h3>Sur un téléphone</h3>
@@ -382,19 +384,19 @@
 </main>
 
 <script src="../saxophone/lib/opensheetmusicdisplay.min.js"></script>
-<script src="donnees/pozzoli.js?v=20261229a"></script>
-<script src="donnees/gammes.js?v=20261229a"></script>
-<script src="donnees/theorie.js?v=20261229a"></script>
-<script src="donnees/journal.js?v=20261229a"></script>
-<script src="js/rt-xml.js?v=20261229a"></script>
-<script src="js/rt-modele.js?v=20261229a"></script>
-<script src="js/rt-moteur.js?v=20261229a"></script>
-<script src="js/rt-entrees.js?v=20261229a"></script>
-<script src="js/rt-score.js?v=20261229a"></script>
-<script src="js/rt-partition.js?v=20261229a"></script>
-<script src="js/rt-exercices.js?v=20261229a"></script>
-<script src="js/rt-suivi.js?v=20261229a"></script>
-<script src="js/rt-voix.js?v=20261229a"></script>
-<script src="js/rt-app.js?v=20261229a"></script>
+<script src="donnees/pozzoli.js?v=20261229b"></script>
+<script src="donnees/gammes.js?v=20261229b"></script>
+<script src="donnees/theorie.js?v=20261229b"></script>
+<script src="donnees/journal.js?v=20261229b"></script>
+<script src="js/rt-xml.js?v=20261229b"></script>
+<script src="js/rt-modele.js?v=20261229b"></script>
+<script src="js/rt-moteur.js?v=20261229b"></script>
+<script src="js/rt-entrees.js?v=20261229b"></script>
+<script src="js/rt-score.js?v=20261229b"></script>
+<script src="js/rt-partition.js?v=20261229b"></script>
+<script src="js/rt-exercices.js?v=20261229b"></script>
+<script src="js/rt-suivi.js?v=20261229b"></script>
+<script src="js/rt-voix.js?v=20261229b"></script>
+<script src="js/rt-app.js?v=20261229b"></script>
 </body>
 </html>

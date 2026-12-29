@@ -65,9 +65,13 @@
     // Le point sous la note. Il reste toujours dans la page, sur sa propre couche : on ne change que sa place et son opacité,
     // ce que le navigateur fait sans redessiner ni recalculer la page (important sur un téléphone lent).
     var temoinEl = doc.createElement("div"); temoinEl.className = "rt-temoin";
+    // Le guide : un anneau qui passe sous chaque note À SON HEURE. Tout son trajet est donné d'avance au navigateur (animation de
+    // « transform ») : il avance donc en mesure même si la page est occupée, et n'attend jamais la frappe de l'élève.
+    var guideEl = doc.createElement("div"); guideEl.className = "rt-guide";
+    var guideListe = null, guideAnim = null;
     var temoinDom = { visible: false, sorte: "", x: null, y: null, d: 0 };
     hote.textContent = ""; hote.appendChild(zone); hote.appendChild(couche);
-    couche.appendChild(bande); couche.appendChild(tete); couche.appendChild(temoinEl); hote.appendChild(bulle);
+    couche.appendChild(bande); couche.appendChild(tete); couche.appendChild(guideEl); couche.appendChild(temoinEl); hote.appendChild(bulle);
 
     var osmd = null, ex = null, uneLigne = false, zoom = 1, pret = false;
     var elements = [], positions = [], boites = [], reperes = [];
@@ -95,7 +99,7 @@
       o = o || {};
       ex = exercice; uneLigne = !!o.uneLigne; zoom = o.zoom > 0 ? o.zoom : zoomPour(hote.clientWidth || 800);
       etats = {}; marques = []; teintes = {}; durees = {}; plageAB = null; pret = false; courante = -1; rangeeVue = null;
-      fermeBulle(); bande.hidden = true; tete.hidden = true; temoinVu = null; placeTemoin(); videCouche();
+      fermeBulle(); bande.hidden = true; tete.hidden = true; temoinVu = null; placeTemoin(); guide(null); videCouche();
       var O = root.opensheetmusicdisplay;
       if (!O || !O.OpenSheetMusicDisplay) return Promise.reject(new Error("Le dessin de partition n'a pas pu être chargé."));
       try {
@@ -338,7 +342,7 @@
       poseTeintes();
       if (courante >= 0) surligne(courante); else bande.hidden = true;
       tete.hidden = true;
-      placeTemoin();
+      placeTemoin(); poseGuide();
     }
     /**
      * Mode discret (pendant le jeu) : pas de barre, pas de note surlignée, pas de couleur sur les notes ; rien n'est perdu, tout est
@@ -357,23 +361,48 @@
      * Un seul point à la fois, sous la note n° i : sorte = 'juste' (vert) | 'faux' (noir) | 'modele' (bleu, pendant « Écouter »).
      * Toujours sous une note (une frappe qui ne tombe sur aucune note est montrée sous la plus proche). temoin(null) : plus de point.
      */
-    function temoin(i, sorte) {
-      temoinVu = i == null || !(i >= 0) ? null : { i: i, sorte: sorte === "juste" || sorte === "modele" ? sorte : "faux" };
+    function temoin(i, sorte, q) {                            // q : place exacte (en noires), pour une frappe qui n'est sur aucune note à jouer
+      temoinVu = i == null || !(i >= 0) ? null : { i: i, q: q == null ? null : q, sorte: sorte === "juste" || sorte === "modele" ? sorte : "faux" };
       placeTemoin();
     }
+    /** place du point sous la note n° i (juste au-dessus du bas du rectangle de la portée), ou null */
+    function sousNote(i) {
+      if (!pret || !ex || !(i >= 0) || !ex.evenements[i]) return null;
+      var p = positions[i], b = boites[ex.evenements[i].mesure];
+      return p && b ? { x: p.x + p.w / 2, y: (p.bas != null ? p.bas : b.y + b.h) - 6 * zoom } : null;
+    }
+    /**
+     * liste : [{ i : note, t : heure où l'anneau doit y être (ms, performance.now()) }], dans l'ordre ; null : plus d'anneau.
+     * modele = true : pendant « Écouter ».
+     */
+    function guide(liste, modele) { guideListe = liste && liste.length ? { l: liste, modele: !!modele } : null; poseGuide(); }
+    function poseGuide() {
+      if (guideAnim) { guideAnim.cancel(); guideAnim = null; guideEl.classList.remove("rt-guide-la"); }
+      if (!guideListe || !pret || !guideEl.animate) return;
+      var pas = [];
+      guideListe.l.forEach(function (g) { var o = sousNote(g.i); if (o) pas.push({ t: g.t, tr: "translate(" + o.x + "px," + o.y + "px)" }); });
+      if (!pas.length) return;
+      var d = Math.max(15, Math.round(20 * zoom)), t0 = pas[0].t - 1, D = pas[pas.length - 1].t + 1 - t0;
+      guideEl.className = "rt-guide" + (guideListe.modele ? " rt-guide-modele" : "");
+      guideEl.style.width = guideEl.style.height = d + "px"; guideEl.style.margin = (-d / 2) + "px 0 0 " + (-d / 2) + "px";
+      // chaque étape tient sa place jusqu'à la suivante ; avant la première note, l'anneau l'attend déjà
+      var im = [{ transform: pas[0].tr, offset: 0, easing: "steps(1, end)" }];
+      pas.forEach(function (p) { im.push({ transform: p.tr, offset: Math.min(1, (p.t - t0) / D), easing: "steps(1, end)" }); });
+      im.push({ transform: pas[pas.length - 1].tr, offset: 1 });
+      guideAnim = guideEl.animate(im, { duration: D, fill: "both" });
+      guideAnim.startTime = t0;
+      guideEl.classList.add("rt-guide-la");
+    }
     function placeTemoin() {
-      var v = temoinVu, x = null, y = null;
-      if (v && pret && ex) {
-        var p = v.i >= 0 ? positions[v.i] : null, b = v.i >= 0 ? boites[ex.evenements[v.i].mesure] : null;
-        if (p && b) { x = p.x + p.w / 2; y = p.bas != null ? p.bas : b.y + b.h; }
-      }
+      var v = temoinVu, x = null, y = null, o = v ? sousNote(v.i) : null;
+      if (o) { x = o.x; y = o.y; }
+      if (o && v.q != null) { var l = lieu(v.q); if (l) { x = l.x; y = l.boite.y + l.boite.h - 6 * zoom; } }
       var D = temoinDom;                                      // on n'écrit dans la page que ce qui change
       if (x == null) {
         if (v) v.x = v.y = null;
         if (D.visible) { temoinEl.style.opacity = "0"; D.visible = false; }
         return;
       }
-      y -= 6 * zoom;                                          // juste au-dessus du bas du rectangle de la portée : sous les notes et les hampes
       v.x = x; v.y = y;
       var d = Math.max(9, Math.round(12 * zoom));             // un petit point, à l'échelle du dessin
       if (D.sorte !== v.sorte) { temoinEl.className = "rt-temoin rt-temoin-" + v.sorte; D.sorte = v.sorte; }
@@ -497,14 +526,15 @@
 
     return { affiche: affiche, redessine: redessine, largeurChangee: largeurChangee, colore: colore, marqueDuree: marqueDuree, marqueTrop: marqueTrop,
              teinte: teinte, plage: plage, plages: plages, efface: efface, effaceDepuis: effaceDepuis, surligne: surligne, lecture: lecture, vaMesure: vaMesure,
-             montreBulle: montreBulle, fermeBulle: fermeBulle, regleDiscret: regleDiscret, temoin: temoin,
+             montreBulle: montreBulle, fermeBulle: fermeBulle, regleDiscret: regleDiscret, temoin: temoin, guide: guide,
              zoom: function () { return zoom; }, pret: function () { return pret; }, _osmd: function () { return osmd; },
              /** pour les essais : nombre d'attaques retrouvées sur le dessin, rectangles, repères */
              etat: function () {
                var t = 0, pts = 0; positions.forEach(function (p) { if (p) { t++; if (p.point) pts++; } });
                return { notes: ex ? ex.evenements.length : 0, trouvees: t, pastilles: pts, mesures: boites.filter(Boolean).length, positions: positions, boites: boites, reperes: reperes, etats: etats, marques: marques.slice(),
+                        guide: guideAnim ? { pas: guideListe.l.length, x: new root.DOMMatrix(root.getComputedStyle(guideEl).transform).e } : null,
                         discret: discret, barre: !tete.hidden, bande: !bande.hidden,
-                        temoin: temoinVu && temoinDom.visible ? { i: temoinVu.i, sorte: temoinVu.sorte, x: temoinVu.x, y: temoinVu.y } : null,
+                        temoin: temoinVu && temoinDom.visible ? { i: temoinVu.i, q: temoinVu.q, sorte: temoinVu.sorte, x: temoinVu.x, y: temoinVu.y } : null,
                         peintes: zone.querySelectorAll(ETATS.map(function (e) { return ".rt-n-" + e; }).join(",")).length + couche.querySelectorAll(".rt-point, .rt-trop, .rt-duree").length };
              } };
   }

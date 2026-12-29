@@ -343,7 +343,9 @@
       g.gain.value = Math.max(0, volume == null ? 0.5 : volume) * GAINS[instrument];
       src.connect(g); g.connect(sortie); src.start(T); garde(src, T + DUREES[instrument] / taux);
     }
-    return { contexte: contexte, pret: pret, regleVolume: regleVolume, mesure: mesure, heureAudio: heureAudio, decalage: decalage,
+    /** calcule d'avance le son de la frappe : rien à fabriquer au premier appui */
+    function prepare(instrument) { if (contexte()) tampon(instrument); }
+    return { contexte: contexte, pret: pret, prepare: prepare, regleVolume: regleVolume, mesure: mesure, heureAudio: heureAudio, decalage: decalage,
              clic: clic, tac: tac, note: note, frappe: frappe, coupe: coupe, diag: diag, oublie: oublie,
              exact: function () { return exact; }, latence: function () { return ac ? (ac.outputLatency || ac.baseLatency || 0) : 0; },
              etat: function () { return ac ? ac.state : "absent"; } };
