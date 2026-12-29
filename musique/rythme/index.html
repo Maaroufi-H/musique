@@ -6,7 +6,7 @@
 <title>Rhythm Trainer : rythme et solfège</title>
 <link rel="stylesheet" href="../../assets/site.css">
 <link rel="stylesheet" href="../../assets/hub.css">
-<link rel="stylesheet" href="rythme.css?v=20261228d">
+<link rel="stylesheet" href="rythme.css?v=20261229a">
 </head>
 <body>
 <header class="site-bar"><div class="in">
@@ -185,6 +185,11 @@
         <div class="rt-noires" id="rtNoires"></div>
         <div class="rt-blanches" id="rtBlanches"></div>
         <p class="rt-note" id="rtClavierAide">Appuie au début de la note en donnant son nom, relâche à la fin.</p>
+        <div class="rt-parle" id="rtParle">
+          <label class="rt-parle-choix"><input type="checkbox" id="rtParler"> <b>🎤 Dire les notes à voix haute</b></label>
+          <button type="button" class="rt-btn rt-petit" id="rtParleRegler">Ma voix…</button>
+          <p class="rt-note" id="rtParleEtat"></p>
+        </div>
       </div>
     </div>
   </section>
@@ -260,16 +265,66 @@
   <div class="rt-voile" id="rtCalibEcran" hidden>
     <div class="rt-calib-carte" role="dialog" aria-modal="true" aria-labelledby="rtCalibTitre">
       <p class="rt-calib-titre" id="rtCalibTitre">Réglage de ton appareil</p>
-      <p class="rt-calib-plus" id="rtCalibTexte">Chaque appareil met un certain temps à faire sortir le son et à sentir ta frappe : un téléphone bien plus qu'un ordinateur.
+      <p class="rt-calib-plus rt-si-touche" id="rtCalibTexte">Chaque appareil met un certain temps à faire sortir le son et à sentir ta frappe : un téléphone bien plus qu'un ordinateur.
       L'application doit mesurer ce retard une fois, sinon tes frappes paraissent en retard alors qu'elles sont justes.</p>
-      <p><b>Écoute 4 clics, puis frappe en même temps que les 12 suivants.</b> Fie-toi au son, pas à l'écran. Cela dure 10 secondes.</p>
-      <p class="rt-note rt-calib-plus">Fais-le avec le son que tu utiliseras (haut-parleur, écouteurs, casque sans fil) et refais-le si tu en changes.</p>
+      <p class="rt-si-touche"><b>Écoute 4 clics, puis frappe en même temps que les 12 suivants.</b> Fie-toi au son, pas à l'écran. Cela dure 10 secondes.</p>
+      <p class="rt-note rt-calib-plus rt-si-touche">Fais-le avec le son que tu utiliseras (haut-parleur, écouteurs, casque sans fil) et refais-le si tu en changes.</p>
+      <p class="rt-calib-plus rt-si-voix">Ta voix met un certain temps à passer par le micro. L'application doit mesurer ce retard une fois,
+      sinon tes notes paraissent en retard alors qu'elles sont justes.</p>
+      <p class="rt-si-voix"><b>Écoute 4 clics, puis dis « DO » en même temps que chacun des 12 suivants.</b> Un « DO » court et net. Cela dure 10 secondes.</p>
+      <p class="rt-note rt-calib-plus rt-si-voix">Avec des écouteurs, c'est plus sûr : le micro n'entend pas le clic. Refais ce réglage si tu changes d'écouteurs ou d'appareil.</p>
       <p class="rt-calib-suivi" id="rtCalibSuivi" aria-live="polite"></p>
       <button type="button" class="rt-frappe rt-calib" id="rtCalibFrappe" hidden>FRAPPE<small>en même temps que le clic (ou barre d'espace)</small></button>
       <p class="rt-retour2" id="rtCalibMsg" role="status"></p>
       <div class="rt-actions">
         <button type="button" class="rt-btn rt-principal" id="rtCalibLancer">▶ Commencer le réglage</button>
         <button type="button" class="rt-btn" id="rtCalibFermer">Plus tard</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================ ma voix : apprentissage des 7 noms de notes (fenêtre par-dessus la page) -->
+  <div class="rt-voile rt-voile-haut" id="rtParleEcran" hidden>
+    <div class="rt-calib-carte" role="dialog" aria-modal="true" aria-labelledby="rtParleTitre">
+      <p class="rt-calib-titre" id="rtParleTitre">Ma voix</p>
+      <p>Pour <b>dire</b> les notes au lieu d'appuyer sur les boutons, l'application doit d'abord apprendre ta voix : tu dis les 7 notes, deux fois de suite.
+      Ensuite elle reconnaît chaque nom, et l'instant où tu le dis.</p>
+      <p class="rt-note">Le son du micro reste dans cette page : rien n'est envoyé. Ce que l'application apprend (des nombres, pas un enregistrement) est gardé sur cet appareil seulement.
+      Mets-toi au calme, l'appareil à 20 ou 30 cm de la bouche.</p>
+
+      <p class="rt-parle-titre">1. Apprendre ma voix</p>
+      <div class="rt-parle-noms" id="rtParleNoms" aria-hidden="true"></div>
+      <p class="rt-calib-suivi" id="rtParleSuivi" aria-live="polite"></p>
+      <p class="rt-retour2" id="rtParleMsg" role="status"></p>
+      <div class="rt-actions">
+        <button type="button" class="rt-btn rt-principal" id="rtParleApprendre">▶ Commencer</button>
+        <button type="button" class="rt-btn rt-petit" id="rtParleOublier" hidden>Effacer ma voix</button>
+      </div>
+
+      <div id="rtParleSuite" hidden>
+        <p class="rt-parle-titre">2. Vérifier</p>
+        <p>Dis une note, n'importe laquelle. J'entends : <b class="rt-parle-entendu" id="rtParleEntendu" aria-live="polite">…</b></p>
+        <div class="rt-actions"><button type="button" class="rt-btn rt-petit" id="rtParleEssai">🎤 Essayer</button></div>
+
+        <p class="rt-parle-titre">3. Régler le retard du micro</p>
+        <p id="rtParleRetard"></p>
+        <div class="rt-actions"><button type="button" class="rt-btn rt-petit" id="rtParleRetardBtn">Régler le retard (10 secondes)</button></div>
+      </div>
+
+      <details class="rt-parle-plus">
+        <summary>Si les notes sont mal reconnues</summary>
+        <ul class="rt-note">
+          <li>Détache bien les notes, avec une attaque nette : « DO. RÉ. MI. » plutôt que « dooorééémi ».</li>
+          <li>Mets des écouteurs : sans eux, le micro entend aussi le métronome.</li>
+          <li>Réapprends ta voix si tu changes d'appareil, d'écouteurs ou de pièce.</li>
+          <li>Pour que le défaut puisse être étudié : le bouton ci-dessous garde 15 secondes du micro dans un fichier, sur ton appareil. Rien n'est envoyé.</li>
+        </ul>
+        <div class="rt-actions"><button type="button" class="rt-btn rt-petit" id="rtParleDiag">Enregistrer 15 secondes pour le dépannage</button></div>
+        <p class="rt-note" id="rtParleDiagMsg"></p>
+      </details>
+
+      <div class="rt-actions">
+        <button type="button" class="rt-btn" id="rtParleFermer">Fermer</button>
       </div>
     </div>
   </div>
@@ -318,25 +373,28 @@
         <li>Les reprises ne sont pas rejouées : chaque mesure est lue une seule fois.</li>
         <li>Les petites notes d'ornement et les notes cachées de la partition sont ignorées.</li>
         <li>Un accord compte pour une seule frappe ; en mode « Rythme + notes », on donne le nom de sa note la plus haute.</li>
-        <li>Pas de reconnaissance de la voix : le nom des notes se donne au clavier ou avec les boutons.</li>
+        <li><b>Dire les notes à voix haute</b> (mode « Rythme + notes ») : coche « 🎤 Dire les notes », puis « Ma voix… ». Tu dis une fois les 7 notes, deux tours :
+        l'application apprend ta voix, sur ton appareil seulement. Ensuite, règle le retard du micro (10 secondes). Détache bien les notes ; des écouteurs aident.
+        Le point sous la note arrive un quart de seconde après ton mot : il faut ce temps pour le reconnaître. Les boutons et le clavier marchent toujours.</li>
       </ul>
     </div>
   </details>
 </main>
 
 <script src="../saxophone/lib/opensheetmusicdisplay.min.js"></script>
-<script src="donnees/pozzoli.js?v=20261228d"></script>
-<script src="donnees/gammes.js?v=20261228d"></script>
-<script src="donnees/theorie.js?v=20261228d"></script>
-<script src="donnees/journal.js?v=20261228d"></script>
-<script src="js/rt-xml.js?v=20261228d"></script>
-<script src="js/rt-modele.js?v=20261228d"></script>
-<script src="js/rt-moteur.js?v=20261228d"></script>
-<script src="js/rt-entrees.js?v=20261228d"></script>
-<script src="js/rt-score.js?v=20261228d"></script>
-<script src="js/rt-partition.js?v=20261228d"></script>
-<script src="js/rt-exercices.js?v=20261228d"></script>
-<script src="js/rt-suivi.js?v=20261228d"></script>
-<script src="js/rt-app.js?v=20261228d"></script>
+<script src="donnees/pozzoli.js?v=20261229a"></script>
+<script src="donnees/gammes.js?v=20261229a"></script>
+<script src="donnees/theorie.js?v=20261229a"></script>
+<script src="donnees/journal.js?v=20261229a"></script>
+<script src="js/rt-xml.js?v=20261229a"></script>
+<script src="js/rt-modele.js?v=20261229a"></script>
+<script src="js/rt-moteur.js?v=20261229a"></script>
+<script src="js/rt-entrees.js?v=20261229a"></script>
+<script src="js/rt-score.js?v=20261229a"></script>
+<script src="js/rt-partition.js?v=20261229a"></script>
+<script src="js/rt-exercices.js?v=20261229a"></script>
+<script src="js/rt-suivi.js?v=20261229a"></script>
+<script src="js/rt-voix.js?v=20261229a"></script>
+<script src="js/rt-app.js?v=20261229a"></script>
 </body>
 </html>

@@ -334,3 +334,21 @@ body.rt-en-jeu #nrBtn, body.rt-en-jeu #nrPan { display: none !important; }
 .rt-suivi textarea, .rt-suivi input[type="text"] { font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; width: 100%; max-width: 520px; min-height: 40px; }
 .rt-suivi input[type="text"] { max-width: 300px; letter-spacing: .04em; }
 .rt-code { font-family: ui-monospace, Consolas, monospace; letter-spacing: .04em; overflow-wrap: anywhere; }
+
+/* ---- dire les notes à voix haute (29/12/2026) : la ligne sous les boutons, la fenêtre « Ma voix » ---- */
+.rt-parle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.rt-parle-choix { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; cursor: pointer; }
+.rt-parle-choix input { width: 20px; height: 20px; }
+.rt-parle .rt-note { flex-basis: 100%; margin: 0; }
+.rt-voile.rt-voile-haut { align-items: flex-start; }
+.rt-calib-carte .rt-parle-titre { font-weight: 800; margin: 16px 0 4px; }
+.rt-parle-noms { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 8px 0; }
+.rt-parle-nom { border: 1px solid var(--line); border-radius: 10px; padding: 8px 2px; text-align: center; font-weight: 700; font-size: 14px; background: var(--bg); }
+.rt-parle-nom small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+.rt-parle-nom.rt-fait { border-color: var(--accent); }
+.rt-parle-nom.rt-la { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); }
+.rt-parle-entendu { font-size: 20px; color: var(--accent); }
+.rt-parle-plus { margin-top: 14px; }
+.rt-parle-plus summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+.rt-parle-plus ul { padding-left: 18px; }
+.rt-voile:not(.rt-pour-voix) .rt-si-voix, .rt-voile.rt-pour-voix .rt-si-touche { display: none; }

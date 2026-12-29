@@ -12,7 +12,7 @@
 (function (root) {
   "use strict";
   var RT = root.RT = root.RT || {};
-  var VERSION = "20261228d", MAX_LOCAL = 1500, REUSSI = 80, VITESSE_PLEINE = 95;
+  var VERSION = "20261229a", MAX_LOCAL = 1500, REUSSI = 80, VITESSE_PLEINE = 95;
   var ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
   // ------------------------------------------------------------------

@@ -135,6 +135,8 @@
     // v : version des réglages gardés (3 depuis le 28/12/2026)
     var REGLAGES_DEFAUT = { niveau: "normal", latenceMs: 0, exigerAlterations: true, jugerDurees: true, metronome: true, sonFrappes: true, instrument: "bois",
                             aideVisuelle: false, vibration: false,
+                            // voix : dire le nom des notes au micro (mode « Rythme + notes ») ; latenceVoixMs : retard du micro, mesuré à part
+                            voix: false, latenceVoixMs: 60, voixRegleLe: "",
                             volume: 0.8, zoom: 0, affichage: "origine", calibreLe: "", calibrageVu: false, v: 3 };
     /** téléphone ou tablette : le doigt est le pointeur principal */
     function tactile() { try { return !!(root.matchMedia && root.matchMedia("(pointer: coarse)").matches); } catch (e) { return false; } }
@@ -152,6 +154,8 @@
       o.v = 3; o.calibreLe = typeof o.calibreLe === "string" ? o.calibreLe : ""; o.calibrageVu = !!o.calibrageVu; o.vibration = !!o.vibration;
       if (!RT.score || !RT.score.NIVEAUX[o.niveau]) o.niveau = "normal";
       o.latenceMs = Math.max(-150, Math.min(500, Math.round(+o.latenceMs || 0)));
+      o.voix = !!o.voix; o.voixRegleLe = typeof o.voixRegleLe === "string" ? o.voixRegleLe : "";
+      o.latenceVoixMs = Math.max(-150, Math.min(700, Math.round(isFinite(+o.latenceVoixMs) ? +o.latenceVoixMs : 60)));
       return o;
     }
     function enregistreReglages(r) { return ecrit("reglages", r); }

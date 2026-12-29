@@ -34,6 +34,7 @@ Fichiers du suivi :
 | Fichier | Rôle |
 |---|---|
 | `js/rt-suivi.js` | fiche d'un essai, calculs (tuiles, conseil, théorie, courbes), garde sur l'appareil, envoi en ligne, écran « Mon suivi » |
+| `js/rt-voix.js` | dire les notes à voix haute : écoute du micro, apprentissage des 7 noms, reconnaissance. Tout reste sur l'appareil (clé `rt.voix`), rien n'est envoyé |
 | `donnees/theorie.js` | les fiches de théorie (écrites à la main) |
 | `donnees/journal.js` | « Quoi de neuf » et idées proposées à l'élève (écrit à la main) |
 | `donnees/gammes.js` | gammes avec de vraies notes pour « Rythme + notes » ; GÉNÉRÉ par `maj_gammes.py` |
@@ -152,7 +153,8 @@ reconnaissance de la voix pour dire le nom des notes, exercices préparatoires a
 node tests/lance.js                                   calculs (groupe « suivi » compris)
 python -u -X utf8 tests/navigateur.py <groupes>       navigateur sans fenêtre, un lot à la fois (machine à petite mémoire)
 ```
-Lots : `chargement livre robot`, puis `pause solfege clavier calibrage`, puis `appareil telephone sombre`, puis `point`, puis `suivi`.
+Lots : `chargement livre robot`, puis `pause solfege clavier calibrage`, puis `appareil telephone sombre`, puis `point`, puis `suivi`, puis `voix`
+(ce dernier lit une bande de voix de synthèse à la place du micro ; il lui faut le serveur local du site pour essayer l'écoute comme en ligne).
 
 Serveur des résultats, sur l'ordinateur et sans compte : voir `cloudflare/build.py` puis `wrangler pages dev cloudflare/dist --d1 DB`
 (commande complète dans le dépôt privé). Essayer chaque adresse avec `curl` ; arrêter le serveur à la fin.
@@ -179,7 +181,11 @@ Serveur des résultats, sur l'ordinateur et sans compte : voir `cloudflare/build
 |---|---|
 | 28/12/2026 | Création du suivi : fiche par essai, « Mon suivi » (conseil, 4 tuiles, 2 courbes, 21 fiches de théorie, nouveautés et idées), 5 gammes pour « Rythme + notes », serveur des résultats écrit et essayé sur l'ordinateur. En ligne sur GitHub Pages (résultats sur l'appareil). |
 | 28/12/2026 | Mise en ligne sur Cloudflare, nom choisi par l'élève : `marof-music-rythm`. Base créée vide et liée, 22 fichiers envoyés. Contrôlé par `curl` : accueil, fichiers, `/api/sante` (base liée), lecture d'un code inconnu (vide), envois faux refusés, page inconnue 404. **Aucune écriture d'essai en ligne** : le premier vrai essai de l'élève sera la première rangée ; à contrôler alors par un SELECT dans la console. Variable `CODES_AUTORISES` : pas posée. |
+| 29/12/2026 | Dire les notes à voix haute (demande de l'élève) : case « 🎤 Dire les notes » en mode « Rythme + notes », fenêtre « Ma voix » (les 7 noms dits deux fois, essai libre, réglage du retard du micro). Reconnaissance faite dans la page, sans service extérieur. Essayée avec des voix de synthèse et un faux micro seulement ; les essais d'un élève à la voix portent `e: "voix"` dans leur fiche. |
 
 Pas encore essayé : un vrai téléphone ; la page de Cloudflare ouverte dans un navigateur (seulement `curl`) ; une écriture dans la
 vraie base (essayée sur l'ordinateur seulement) ; plusieurs semaines de vrais résultats (les règles du conseil ont été réglées sur
 des essais d'exemple).
+Depuis le 29/12/2026, pas encore essayé non plus : dire les notes avec une vraie voix, un vrai micro, un téléphone. Si l'élève dit que
+ses notes sont mal reconnues : lui demander le fichier du bouton « Enregistrer 15 secondes pour le dépannage » (fenêtre « Ma voix »),
+qui reste sur son appareil tant qu'il ne le donne pas, et l'étudier sur l'ordinateur.

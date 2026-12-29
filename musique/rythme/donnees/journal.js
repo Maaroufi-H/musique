@@ -3,6 +3,7 @@
    type "idee"    : { id, titre, texte }    → proposition ; le bouton « Ça m'intéresse » envoie « vote : <id> » dans la base en ligne.
    Les plus récentes en premier ; la page montre les 8 premières lignes. Changer ?v= dans index.html après une modification. */
 window.RT_JOURNAL = [
+  { date: "2026-12-29", type: "nouveau", titre: "Dire les notes à voix haute", texte: "En « Rythme + notes » : coche « 🎤 Dire les notes », puis « Ma voix… ». Détache bien les notes." },
   { date: "2026-12-28", type: "nouveau", titre: "Mon suivi", texte: "Tes essais sont gardés : courbes, conseil du jour, fiches de théorie à découvrir." },
   { date: "2026-12-28", type: "nouveau", titre: "Point vert ou rouge", texte: "Il reste sous la note jusqu'à ta frappe suivante." },
   { date: "2026-12-28", type: "nouveau", titre: "Gammes", texte: "Cinq gammes avec de vraies notes, pour le mode « Rythme + notes »." },

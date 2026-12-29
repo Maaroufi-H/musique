@@ -9,7 +9,7 @@
    Mode solfège  : rangée  A S D F G H J  = DO RÉ MI FA SOL LA SI
                    rangée  W E   T Y U    = les touches noires (♯ / ♭)
                    chiffres 1 à 7         = DO … SI ; ou les boutons à l'écran.
-   Reconnaissance vocale : NON branchée (voir RT.entrees.voix plus bas).
+   Dire les notes au micro : à part, dans rt-voix.js (voir RT.entrees.voix plus bas).
    ========================================================================== */
 (function (root) {
   "use strict";
@@ -160,17 +160,15 @@
   }
 
   /**
-   * RECONNAISSANCE VOCALE — NON FAITE, volontairement.
-   * Pourquoi : (1) l'outil des navigateurs (SpeechRecognition) envoie la voix à un service extérieur ;
-   *            (2) il rend le mot reconnu avec un retard variable et sans l'instant exact où il a été dit :
-   *                impossible de juger le rythme à quelques dizaines de millisecondes près.
-   * Point d'entrée prévu pour un moteur LOCAL (dans la page, sans réseau) : il devra appeler
-   *   surAppui({ cle: "v:" + n, t: <heure du début du mot, horloge performance.now()/1000>, note, source: "voix" })
-   *   puis surRelache({ cle: "v:" + n, t: <heure de fin du mot> }).
+   * DIRE LES NOTES AU MICRO : fait à part, dans rt-voix.js (29/12/2026), par un moteur LOCAL (dans la page, sans réseau).
+   * L'outil des navigateurs (SpeechRecognition) n'est PAS utilisé : (1) il envoie la voix à un service extérieur ; (2) il rend le mot
+   * avec un retard variable et sans l'instant exact où il a été dit : impossible de juger le rythme à quelques dizaines de ms près.
+   * rt-voix.js appelle  surAppui({ cle: "v:" + n, t: <heure du début de la voyelle, horloge performance.now()/1000>, note, source: "voix" }).
+   * Un mot n'a pas de relâchement : à la voix, la durée des notes n'est pas jugée.
    */
   var voix = {
     disponible: false,
-    raison: "La reconnaissance vocale n'est pas branchée : l'outil du navigateur envoie la voix à un service extérieur et ne donne pas l'instant exact de chaque mot.",
+    raison: "L'outil de reconnaissance des navigateurs n'est pas utilisé (il envoie la voix à un service extérieur) : voir rt-voix.js.",
     demarre: function () { throw new Error(voix.raison); },
     arrete: function () { /* rien à arrêter */ }
   };

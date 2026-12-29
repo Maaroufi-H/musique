@@ -52,6 +52,10 @@
   var libelles = null, retraitsClavier = [];
 
   function latS() { return reglages.latenceMs / 1000; }
+  /** l'élève a choisi de DIRE le nom des notes (micro), et sa voix a été apprise */
+  function parleVoulu() { return !!(RT.voix && RT.voix.veut && RT.voix.veut()); }
+  /** mode « dire les notes » : de combien le juge attend avant de déclarer une note oubliée (un mot est reconnu après coup) */
+  function retardVoixS() { return (RT.voix && RT.voix.RETARD_MAX || 0.41) + 0.08 + Math.max(0, (reglages.latenceVoixMs - reglages.latenceMs) / 1000); }
   function niveau() { return SC.NIVEAUX[reglages.niveau] || SC.NIVEAUX.normal; }
   function facteurDe(bpm) { return E.ex && E.ex.bpmDepart > 0 ? bpm / E.ex.bpmDepart : 1; }
   function finMesure(b) { return b + 1 < E.ex.mesures.length ? E.ex.mesures[b + 1].s : E.ex.sTotal; }
@@ -338,7 +342,8 @@
       msg.push("« Rythme + notes » n'est pas disponible ici : cette partition n'a que le rythme (toutes les notes sont sur la même ligne)." +
                (E.fiche.type === "livre" && magasin.gammes().length ? " Pour nommer les notes, ouvre une des gammes, sous la liste des exercices." : ""));
     } else if (E.mode === 2) {
-      msg.push("Appuie au début de chaque note sur la touche de son nom, relâche à la fin." +
+      msg.push((parleVoulu() ? "Dis le nom de chaque note au moment où elle commence, en détachant bien les notes (un dièse ou un bémol se dit sans « dièse » ni « bémol »). Les boutons marchent aussi."
+                             : "Appuie au début de chaque note sur la touche de son nom, relâche à la fin.") +
                (ex.alterations.length ? " Dièses et bémols de cette partition : " + ex.alterations.map(function (a) { return a.etiquette; }).join(", ") + "." : ""));
     } else msg.push("Frappe au début de chaque note. Pendant un silence, on ne frappe pas.");
     msg.push("Tolérance " + n.nom + " : parfait jusqu'à " + n.parfait + " ms d'écart, bien jusqu'à " + n.bon + " ms, raté au-delà de " + n.fenetre + " ms" +
@@ -346,6 +351,7 @@
     $("rtModeMsg").textContent = msg.join(" ");
     $("rtNiveau").querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === reglages.niveau)); });
     $("rtFrappe").hidden = E.mode === 2; $("rtClavier").hidden = E.mode !== 2;
+    if (RT.voix && RT.voix.maj) RT.voix.maj();
     majJauge();
   }
   /** change de mode : 1 = rythme, 2 = rythme + notes (seulement si la partition a de vraies hauteurs) */
@@ -483,13 +489,13 @@
     $("rtRecommencer").disabled = !notes || !(etat === "jeu" || etat === "pause" || (etat === "repos" && !!dernier));
     $("rtEcouter").textContent = etat === "ecoute" ? "■ Arrêter l'écoute" : "🎧 Écouter";
     $("rtEcouter").disabled = !notes || etat === "jeu" || etat === "pause" || etat === "calibrage";
-    ["rtPartie", "rtVoix", "rtDe", "rtA", "rtTout", "rtAffichage", "rtZoomMoins", "rtZoomPlus", "rtCalibrer", "rtLatence", "rtExiger", "rtDurees"].forEach(function (id) { $(id).disabled = occupe && !(id === "rtCalibrer" && etat === "calibrage"); });
+    ["rtPartie", "rtVoix", "rtDe", "rtA", "rtTout", "rtAffichage", "rtZoomMoins", "rtZoomPlus", "rtCalibrer", "rtLatence", "rtExiger", "rtDurees", "rtParler", "rtParleRegler"].forEach(function (id) { $(id).disabled = occupe && !(id === "rtCalibrer" && etat === "calibrage"); });
     $("rtMode").querySelectorAll("button").forEach(function (b) { b.disabled = occupe || (b.getAttribute("data-v") === "2" && !(E.ex && E.ex.aHauteurs)); });
     $("rtNiveau").querySelectorAll("button").forEach(function (b) { b.disabled = occupe; });
     $("rtCalibrer").textContent = etat === "calibrage" ? "Arrêter" : "Mesurer";
     $("rtCalibLancer").textContent = etat === "calibrage" ? "■ Arrêter" : dernierCalibrage ? "↺ Refaire la mesure" : "▶ Commencer le réglage";
     $("rtCalibEcran").classList.toggle("rt-en-mesure", etat === "calibrage");
-    $("rtCalibFrappe").hidden = etat !== "calibrage";
+    $("rtCalibFrappe").hidden = etat !== "calibrage" || !!(C && C.voix);
   }
 
   function prepareTemps(n, decompte) {
@@ -542,6 +548,18 @@
   function commence(plages, ecoute) {
     var ex = E.ex;
     if (!ex || !ex.evenements.length) return false;
+    // « dire les notes » : il faut d'abord le micro (le navigateur demande l'accord la première fois), puis on repart d'ici
+    var parle = !ecoute && E.mode === 2 && ((robotAttente && robotAttente.voix) || parleVoulu());
+    if (parle && !(robotAttente && robotAttente.voix) && !RT.voix.ecouteDeja()) {
+      arrete(true); dit("Ouverture du micro…", "");
+      var jetonMicro = ++jetonDepart;
+      RT.voix.ecoute().then(function (ok) {
+        if (jetonMicro !== jetonDepart) return;
+        if (ok) commence(plages, ecoute);
+        else { dit("Le micro n'est pas disponible : " + RT.voix.raison(), "mauvais"); dit2("Tu peux jouer avec les boutons, ou décocher « Dire les notes »."); }
+      });
+      return true;
+    }
     var robot = robotAttente; robotAttente = null;
     arrete(true);
     var pl = (plages && plages.length ? plages : [[E.de, E.a]]).map(function (p) { return [borne(p[0], 0, ex.mesures.length - 1), borne(p[1], 0, ex.mesures.length - 1)]; })
@@ -553,10 +571,11 @@
     J = { ecoute: !!ecoute, plages: pl, iPlage: 0, notes: notes, niveau: n, facteur: f, mode: E.mode, bpm: E.bpm, vitesseChangee: false,
           complet: pl.length === 1 && pl[0][0] === 0 && pl[0][1] === ex.mesures.length - 1,
           ouvertes: {}, arrets: {}, reels: {}, fileTemps: [], iNote: 0, surlignee: -1, courant: null, juge: null, robot: robot, aFrappe: false, enDecompte: false, images: 0, retour: null,
-          temoin: null, tDebut: horloge.maintenant(), source: "" };
+          temoin: null, tDebut: horloge.maintenant(), source: "", parle: !!parle, retardVoix: parle ? retardVoixS() : 0 };
     if (!ecoute) {
       J.juge = SC.juge({ notes: notes, silences: ex.silences.filter(function (s) { return dans(s.mesure); }), niveau: n, facteur: f, mode: E.mode,
-                         exigerAlterations: reglages.exigerAlterations, jugerDurees: E.mode === 2 && reglages.jugerDurees,
+                         // à la voix : on ne dit pas « dièse », et un mot n'a pas de « relâchement »
+                         exigerAlterations: parle ? false : reglages.exigerAlterations, jugerDurees: E.mode === 2 && reglages.jugerDurees && !parle,
                          mesureDe: function (s) { return ex.mesureDe(ex.carte.qDe(s)); } });
       dernier = null; partition.efface(); $("rtResultats").hidden = true; $("rtLegende").hidden = true;
     }
@@ -597,7 +616,7 @@
     dec.forEach(function (d) { plan.push({ s: d.s, type: "clic", n: d.n, fort: d.fort, decompte: true, total: nA }); });
     M.battements(ex, a, b).forEach(function (t) { plan.push({ s: t.s, type: "clic", n: t.n, fort: t.fort, decompte: false, total: nbTemps(ex.mesures[t.mesure]) }); });
     if (J.ecoute) J.notes.forEach(function (e) { if (e.mesure >= a && e.mesure <= b) plan.push({ s: e.s, type: "note", ev: e }); });
-    var queue = J.ecoute ? 0.05 : ((J.niveau.fenetre + 80) / 1000 + Math.max(0, latS())) * J.facteur;
+    var queue = J.ecoute ? 0.05 : ((J.niveau.fenetre + 80) / 1000 + Math.max(0, latS()) + J.retardVoix) * J.facteur;
     J.iPlage = k;
     J.courant = { a: a, b: b, sDeb: sDeb, sFin: sFin, sEntree: dec.length ? dec[0].s : sDeb };
     J.fileTemps = []; J.surlignee = -1; J.enDecompte = false; finMoteur = false;
@@ -649,7 +668,8 @@
         if (idx !== J.surlignee) { J.surlignee = idx; partition.surligne(idx); if (J.ecoute && idx >= 0) partition.temoin(idx, "modele"); }
         partition.lecture(ex.carte.qDe(Math.min(s, c.sFin - 1e-6)));
       } else partition.lecture(ex.mesures[c.a].q);
-      if (J.juge) { vitesseDuJuge(tv); J.juge.avance(s).forEach(noteOubliee); }
+      // à la voix, un mot n'est reconnu qu'un peu après avoir été dit : le juge attend d'autant avant de déclarer une note oubliée
+      if (J.juge) { vitesseDuJuge(tv); J.juge.avance(J.parle ? moteur.sA(tv - J.retardVoix) : s).forEach(noteOubliee); }
     }
     if (finMoteur) { finMoteur = false; finPlage(); if (!J) return; }
     raf = root.requestAnimationFrame(boucle);
@@ -715,22 +735,26 @@
   }
 
   function surAppui(a) {
-    if (C) { C.frappes.push(a.t); if (C.passes >= CAL_ECOUTE) C.comptees++; return; }
+    var voix = a.source === "voix";
+    // réglage : celui de la voix n'écoute que la voix, celui des frappes que les frappes
+    if (C) { if (a.source === "robot" || voix === !!C.voix) { C.frappes.push(a.t); if (C.passes >= CAL_ECOUTE) C.comptees++; } return; }
     if (E.etat !== "jeu" || !J || !J.juge) return;
+    if (voix && !J.parle) return;
     J.source = a.source || J.source;
-    var enMarche = moteur.etat() === "marche", s = enMarche ? moteur.sA(a.t - latS()) : null, c = J.courant;
-    if (reglages.sonFrappes) {
+    var lat = voix ? reglages.latenceVoixMs / 1000 : latS();
+    var enMarche = moteur.etat() === "marche", s = enMarche ? moteur.sA(a.t - lat) : null, c = J.courant;
+    if (reglages.sonFrappes && !voix) {                       // pas de son pour un mot : il sortirait en retard et reviendrait dans le micro
       if (J.mode === 2 && a.note) J.arrets[a.cle] = sons.note(null, null, midiPour(a.note, s), 0.28); else sons.frappe(null, instrument(), 0.45);
     }
     if (reglages.vibration && a.source === "doigt" && root.navigator && root.navigator.vibrate) { try { root.navigator.vibrate(12); } catch (e) { /* refusé */ } }
     if (!enMarche || !c) return;
-    vitesseDuJuge(a.t - latS());
-    if (s < c.sDeb - J.niveau.fenetre / 1000 * moteur.facteurA(a.t - latS())) return;    // pendant le décompte : rien n'est jugé
+    vitesseDuJuge(a.t - lat);
+    if (s < c.sDeb - J.niveau.fenetre / 1000 * moteur.facteurA(a.t - lat)) return;    // pendant le décompte : rien n'est jugé
     var r = J.juge.frappe({ s: s, nom: a.note ? a.note.nom : null, pc: a.note ? a.note.pc : null, etiquette: a.note ? a.note.etiquette : null });
     J.ouvertes[a.cle] = r.id; J.aFrappe = true;
     if (r.type === "note") {
       var ev = E.ex.evenements[r.i];
-      J.reels[r.i] = { attendu: ev.s / moteur.facteurA(a.t - latS()), ecartMs: r.ecartMs };
+      J.reels[r.i] = { attendu: ev.s / moteur.facteurA(a.t - lat), ecartMs: r.ecartMs };
       poseTemoin(r.i, (r.classe === "parfait" || r.classe === "bon") && r.hauteur !== "fausse" && r.hauteur !== "alteration");
       partition.colore(r.i, r.hauteur === "fausse" ? "fausse" : r.hauteur === "alteration" ? "alteration" : r.classe);
       retourPlusTard(SC.phrase(r), r.ecartMs, J.juge.seuilsDe(r.k));
@@ -783,6 +807,14 @@
   }
   function reprend() {
     if (E.etat !== "pause" || !J) return;
+    if (J.parle && !(J.robot && J.robot.voix) && RT.voix && !RT.voix.ecouteDeja()) {      // le micro s'est fermé pendant la pause (page cachée) : on le rouvre
+      dit("Ouverture du micro…", "");
+      RT.voix.ecoute().then(function (ok) {
+        if (E.etat !== "pause" || !J) return;
+        if (ok) reprend(); else dit("Le micro n'est pas disponible : " + RT.voix.raison(), "mauvais");
+      });
+      return;
+    }
     var ex = E.ex, m = J.mPause, sM = ex.mesures[m].s;
     J.juge.reculeA(sM); J.ouvertes = {};
     partition.effaceDepuis(ex.mesures[m].q);
@@ -818,6 +850,7 @@
   // ------------------------------------------------------------------
   var CAL_PERIODE = 0.6, CAL_ECOUTE = 4, CAL_FRAPPES = 12;
   var dernierCalibrage = null, robotCalibrage = null, joueApresReglage = false;
+  var calibVoix = false;     // la fenêtre de réglage sert à la voix (on dit « DO » avec chaque clic) et non aux frappes
   function aujourdHui() { var d = new Date(); function z(v) { return (v < 10 ? "0" : "") + v; } return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); }
   function jourFr(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? m[3] + "/" + m[2] + "/" + m[1] : ""; }
 
@@ -840,30 +873,44 @@
   function boutonsCalibrage(fini) {
     $("rtCalibLancer").classList.toggle("rt-principal", !fini); $("rtCalibFermer").classList.toggle("rt-principal", !!fini);
   }
-  function ouvreCalibrage() {
+  function ouvreCalibrage(pourVoix) {
     if (E.etat !== "repos" && E.etat !== "calibrage") arrete(true);
     if (E.etat !== "calibrage") { $("rtCalibMsg").textContent = ""; $("rtCalibSuivi").textContent = ""; }
-    $("rtCalibFermer").textContent = reglages.calibreLe ? "Fermer" : "Plus tard";
+    if (pourVoix === true || pourVoix === false) calibVoix = pourVoix;
+    $("rtCalibEcran").classList.toggle("rt-pour-voix", calibVoix);
+    $("rtCalibTitre").textContent = calibVoix ? "Réglage du retard du micro" : "Réglage de ton appareil";
+    $("rtCalibFermer").textContent = calibVoix ? "Fermer" : reglages.calibreLe ? "Fermer" : "Plus tard";
     boutonsCalibrage(false);
     $("rtCalibEcran").hidden = false; doc.body.classList.add("rt-voile-ouvert");
   }
   function fermeCalibrage() {
     if (E.etat === "calibrage") arrete(true);
     $("rtCalibEcran").hidden = true; doc.body.classList.remove("rt-voile-ouvert");
+    if (calibVoix) { calibVoix = false; joueApresReglage = false; if (RT.voix && RT.voix.ouvre) RT.voix.ouvre(); return; }    // on revient à la fenêtre « Ma voix »
     if (!reglages.calibreLe && !reglages.calibrageVu) { reglages.calibrageVu = true; magasin.enregistreReglages(reglages); }    // « plus tard » : on ne redemande pas tout seul
     majAvisCalib(); majDiag();
     if (joueApresReglage) { joueApresReglage = false; if (E.etat === "repos") commence(); }
   }
   /** « Commencer » demandé par l'élève : la toute première fois, on propose d'abord de régler l'appareil */
   function veutCommencer() {
-    if (!reglages.calibreLe && !reglages.calibrageVu) { joueApresReglage = true; ouvreCalibrage(); return; }
+    if (!reglages.calibreLe && !reglages.calibrageVu) { joueApresReglage = true; ouvreCalibrage(false); return; }
     commence();
   }
   function calibre() {
     if (E.etat === "calibrage") { arrete(); return; }
     arrete(true);
     ouvreCalibrage();
-    C = { clics: [], frappes: [], file: [], robot: robotCalibrage, passes: 0, comptees: 0, txt: "" };
+    if (calibVoix && !robotCalibrage && RT.voix && !RT.voix.ecouteDeja()) {      // la voix : il faut d'abord le micro
+      $("rtCalibSuivi").textContent = "Ouverture du micro…";
+      var jetonMicro = ++jetonDepart;
+      RT.voix.ecoute().then(function (ok) {
+        if (jetonMicro !== jetonDepart) return;
+        $("rtCalibSuivi").textContent = "";
+        if (ok) calibre(); else $("rtCalibMsg").textContent = "Le micro n'est pas disponible : " + RT.voix.raison();
+      });
+      return;
+    }
+    C = { clics: [], frappes: [], file: [], robot: robotCalibrage, passes: 0, comptees: 0, txt: "", voix: calibVoix };
     robotCalibrage = null;
     regleEtat("calibrage");
     $("rtCalibMsg").textContent = "";
@@ -881,7 +928,8 @@
         return;
       }
       finMoteur = false;
-      moteur.demarre({ sDepart: 0, sFin: (CAL_ECOUTE + CAL_FRAPPES) * CAL_PERIODE + 0.35, plan: plan, facteur: 1, delai: 0.4 });
+      // à la voix, le dernier mot est reconnu un peu après avoir été dit : on attend plus longtemps avant de conclure
+      moteur.demarre({ sDepart: 0, sFin: (CAL_ECOUTE + CAL_FRAPPES) * CAL_PERIODE + (C.voix ? 0.9 : 0.35), plan: plan, facteur: 1, delai: 0.4 });
       if (!raf) raf = root.requestAnimationFrame(boucle);
     });
   }
@@ -891,24 +939,34 @@
     if (t - dernMesureSon > 0.12) { sons.mesure(); dernMesureSon = t; }
     while (C.file.length && C.file[0] <= t) { C.file.shift(); C.passes++; }
     var txt = C.passes < CAL_ECOUTE ? "Écoute les " + CAL_ECOUTE + " premiers clics…"
+      : C.voix ? "À toi : dis « DO » avec chaque clic. Mots entendus : " + Math.min(C.comptees, CAL_FRAPPES) + " sur " + CAL_FRAPPES
       : "À toi : frappe avec chaque clic. Frappes : " + Math.min(C.comptees, CAL_FRAPPES) + " sur " + CAL_FRAPPES;
     if (txt !== C.txt) { C.txt = txt; $("rtCalibSuivi").textContent = txt; }
     if (finMoteur) { finMoteur = false; finCalibrage(); return; }
     raf = root.requestAnimationFrame(boucle);
   }
   function finCalibrage() {
-    var r = SC.calibrage(C.frappes, C.clics), msg;
+    var r = SC.calibrage(C.frappes, C.clics), msg, voix = !!C.voix;
+    r.voix = voix;
     dernierCalibrage = r;
     C = null; moteur.arrete(); regleEtat("repos");
     $("rtCalibSuivi").textContent = "";
-    if (r.n >= 8) {
+    if (r.n >= 8 && voix) {
+      reglages.latenceVoixMs = borne(r.medianeMs, -150, 700); reglages.voixRegleLe = aujourdHui();
+      magasin.enregistreReglages(reglages);
+      msg = "Retard de la voix mesuré : " + r.medianeMs + " ms sur " + r.n + " mots (régularité : ± " + r.dispersionMs + " ms). C'est enregistré." +
+            (r.dispersionMs > 40 ? " Tes mots étaient irréguliers : refais la mesure pour être sûr." : "");
+      $("rtCalibFermer").textContent = "C'est bon";
+      boutonsCalibrage(true);
+    } else if (r.n >= 8) {
       reglages.latenceMs = borne(r.medianeMs, -150, 500); reglages.calibreLe = aujourdHui(); reglages.calibrageVu = true;
       magasin.enregistreReglages(reglages); $("rtLatence").value = reglages.latenceMs;
       msg = "Décalage mesuré : " + r.medianeMs + " ms sur " + r.n + " frappes (régularité : ± " + r.dispersionMs + " ms). C'est enregistré." +
             (r.dispersionMs > 40 ? " Tes frappes étaient irrégulières : refais la mesure pour être sûr." : "");
       $("rtCalibFermer").textContent = joueApresReglage ? "C'est bon, je joue" : "C'est bon";
       boutonsCalibrage(true);
-    } else msg = "Seulement " + r.n + " frappe(s) reconnue(s) sur " + CAL_FRAPPES + " : recommence en frappant en même temps que chaque clic. Rien n'a été changé.";
+    } else if (voix) msg = "Seulement " + r.n + " mot(s) entendu(s) près d'un clic sur " + CAL_FRAPPES + " : recommence en disant « DO » bien fort, en même temps que chaque clic. Rien n'a été changé.";
+    else msg = "Seulement " + r.n + " frappe(s) reconnue(s) sur " + CAL_FRAPPES + " : recommence en frappant en même temps que chaque clic. Rien n'a été changé.";
     $("rtCalibMsg").textContent = msg;
     majAvisCalib(); majDiag();
   }
@@ -918,24 +976,34 @@
    * On le dit, et on propose de corriger d'un geste.
    */
   function avisDecalage(d) {
-    var hote = $("rtAvisDecalage"), N = d.res.notes.length, corr = null, txt = "";
+    var hote = $("rtAvisDecalage"), N = d.res.notes.length, corr = null, txt = "", voix = !!(d.run.parle && d.run.source === "voix");
     vide(hote); hote.hidden = true;
     var ec = d.res.notes.filter(function (r) { return r.etat === "jouee" && r.ecartMs != null; }).map(function (r) { return r.ecartMs; });
     if (ec.length >= 6) {
       var med = SC.mediane(ec), disp = SC.mediane(ec.map(function (e) { return Math.abs(e - med); }));
       if (Math.abs(med) >= 45 && disp <= 40) {
         corr = Math.round(med);
-        txt = "Presque toutes tes frappes sont " + (corr > 0 ? "en retard" : "en avance") + " d'environ " + Math.abs(corr) + " ms, de façon régulière. " +
+        txt = voix ? "Presque tous tes mots sont " + (corr > 0 ? "en retard" : "en avance") + " d'environ " + Math.abs(corr) + " ms, de façon régulière. " +
+                     "Si tu disais bien les notes avec le clic, ce n'est pas toi : c'est le retard du micro, qui n'est pas encore bien réglé."
+            : "Presque toutes tes frappes sont " + (corr > 0 ? "en retard" : "en avance") + " d'environ " + Math.abs(corr) + " ms, de façon régulière. " +
               "Si tu frappais bien avec le clic, ce n'est pas toi : c'est le retard de ton appareil (son, écran tactile, casque sans fil).";
       }
     }
     if (!txt && N >= 6 && ec.length <= 0.4 * N && d.res.enTrop.length >= 0.5 * N)
-      txt = "Presque aucune de tes frappes n'est tombée près d'une note. Si tu frappais bien en rythme, ton appareil a sans doute un grand retard : fais le réglage.";
+      txt = voix ? "Presque aucun de tes mots n'est tombé près d'une note. Si tu les disais bien en rythme, le retard du micro n'est pas réglé : fais le réglage."
+                 : "Presque aucune de tes frappes n'est tombée près d'une note. Si tu frappais bien en rythme, ton appareil a sans doute un grand retard : fais le réglage.";
     if (!txt) return;
     hote.appendChild(el("p", null, txt));
     if (corr != null) {
       var b = el("button", { type: "button", class: "rt-btn rt-petit", id: "rtCorrigerDecalage" }, "Corriger de " + Math.abs(corr) + " ms");
       b.addEventListener("click", function () {
+        if (voix) {
+          reglages.latenceVoixMs = borne(reglages.latenceVoixMs + corr, -150, 700); reglages.voixRegleLe = aujourdHui();
+          magasin.enregistreReglages(reglages);
+          vide(hote); hote.appendChild(el("p", null, "C'est corrigé (retard de la voix : " + reglages.latenceVoixMs + " ms). Rejoue l'exercice pour voir."));
+          if (RT.voix && RT.voix.maj) RT.voix.maj();
+          return;
+        }
         reglages.latenceMs = borne(reglages.latenceMs + corr, -150, 500); reglages.calibreLe = aujourdHui(); reglages.calibrageVu = true;
         magasin.enregistreReglages(reglages); $("rtLatence").value = reglages.latenceMs;
         vide(hote); hote.appendChild(el("p", null, "C'est corrigé (décalage de l'appareil : " + reglages.latenceMs + " ms). Rejoue l'exercice pour voir."));
@@ -943,8 +1011,8 @@
       });
       hote.appendChild(b);
     }
-    var b2 = el("button", { type: "button", class: "rt-btn rt-petit" }, (reglages.calibreLe ? "Refaire" : "Faire") + " le réglage (10 secondes)");
-    b2.addEventListener("click", function () { ouvreCalibrage(); });
+    var b2 = el("button", { type: "button", class: "rt-btn rt-petit" }, ((voix ? reglages.voixRegleLe : reglages.calibreLe) ? "Refaire" : "Faire") + " le réglage (10 secondes)");
+    b2.addEventListener("click", function () { ouvreCalibrage(voix); });
     hote.appendChild(b2);
     hote.hidden = false;
   }
@@ -1096,6 +1164,13 @@
       if (ev.mesure < a || ev.mesure > b) return;
       var ecart = o.ecart ? o.ecart(ev, k) : 0;
       if (ecart == null) return;
+      if (o.voix) {                                           // mot « dit » à l'heure tV, reçu o.voix.retard secondes plus tard
+        var tV = moteur.tDe(ev.s) + reglages.latenceVoixMs / 1000 + ecart / 1000, nomDit = o.note ? o.note(ev, k).nom : ev.nom;
+        if (J.juge && J.juge.etatDe(k).etat !== "attente") return;
+        if (tV < maintenant - 0.01) return;
+        plus(function () { surAppui({ cle: "v:" + nomDit, t: tV, note: RT.entrees.noteNaturelle(nomDit), source: "voix" }); }, tV + (o.voix.retard == null ? 0.2 : o.voix.retard), 0);
+        return;
+      }
       var tF = moteur.tDe(ev.s) + latS() + ecart / 1000;
       if (J.juge && J.juge.etatDe(k).etat !== "attente") return;                       // déjà jouée (nouveau plan après un changement de vitesse)
       if (tF < maintenant - 0.01) return;
@@ -1194,13 +1269,13 @@
       $(p[0]).addEventListener("change", function () { reglages[p[1]] = this.checked; magasin.enregistreReglages(reglages); });
     });
     $("rtVolume").addEventListener("input", function () { reglages.volume = borne(+this.value / 100, 0, 1); sons.regleVolume(reglages.volume); magasin.enregistreReglages(reglages); });
-    $("rtCalibrer").addEventListener("click", calibre);
-    $("rtCalibLancer").addEventListener("click", calibre);
+    $("rtCalibrer").addEventListener("click", function () { if (E.etat !== "calibrage") calibVoix = false; calibre(); });
+    $("rtCalibLancer").addEventListener("click", function () { calibre(); });
     $("rtCalibFermer").addEventListener("click", fermeCalibrage);
     doc.addEventListener("keydown", function (ev) {           // Échap, fenêtre de réglage ouverte et pas de mesure en cours : on ferme, sans lancer l'exercice
       if (ev.key === "Escape" && !$("rtCalibEcran").hidden && E.etat !== "calibrage") { joueApresReglage = false; fermeCalibrage(); }
     });
-    $("rtAvisCalibBtn").addEventListener("click", function () { joueApresReglage = false; ouvreCalibrage(); });
+    $("rtAvisCalibBtn").addEventListener("click", function () { joueApresReglage = false; ouvreCalibrage(false); });
     $("rtReglages").addEventListener("toggle", majDiag);
     // Le son est réveillé dès le premier geste sur la page : au moment de « Commencer », la sortie du téléphone est déjà partie.
     ["pointerup", "mousedown", "touchend", "keydown"].forEach(function (type) {
@@ -1248,6 +1323,11 @@
       RT.suivi.branche({ magasin: magasin, ouvre: ouvre, sons: sons, horloge: horloge, etat: function () { return E.etat; },
         reglePct: function (p) { if (E.ex) regleBpm(Math.round(E.ex.bpmDepart * p / 100)); } });
     }
+    if (RT.voix && RT.voix.branche) {
+      RT.voix.branche({ sons: sons, reglages: reglages, magasin: magasin, surAppui: surAppui, arrete: arrete, majMode: majMode,
+        etat: function () { return E.etat; }, mode: function () { return E.mode; }, enReglage: function () { return !!(C && C.voix); },
+        regleRetard: function () { ouvreCalibrage(true); } });
+    }
   }
 
   // accès pour les essais automatiques (et pour le dépannage dans la console)
@@ -1260,6 +1340,7 @@
     regleReglage: function (k, v) { reglages[k] = v; },
     robot: function (o) { robotAttente = o || {}; },
     robotCalibrage: function (fn) { robotCalibrage = fn; },
+    ouvreCalibrageVoix: function () { ouvreCalibrage(true); },
     etat: function () {
       return { etat: E.etat, id: E.fiche ? E.fiche.id : null, mode: E.mode, bpm: E.bpm, de: E.de, a: E.a, vue: E.vue, partie: E.partie, selection: E.selection,
                notes: E.ex ? E.ex.evenements.length : 0, mesures: E.ex ? E.ex.mesures.length : 0, aHauteurs: E.ex ? E.ex.aHauteurs : false,
