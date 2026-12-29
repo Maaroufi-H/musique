@@ -2,9 +2,11 @@
 
 Ce fichier est fait pour **la session qui gère l'application** (celle-ci ou une autre). Il dit ce que l'application
 garde, où, comment lire les résultats de l'élève, comment faire évoluer le parcours et comment publier.
-Il est tenu à jour à chaque changement important. Dernière mise à jour : 28/12/2026.
+Il est tenu à jour à chaque changement important. Dernière mise à jour : 29/12/2026.
 
-**Adresse à donner à l'élève pour s'exercer : https://marof-music-rythm.pages.dev** (ses résultats y sont gardés en ligne).
+**Adresse à donner à l'élève pour s'exercer : https://marof-technologies.pages.dev/rythme/** (ses résultats y sont gardés en ligne).
+Depuis le 29/12/2026 c'est l'adresse commune du jeu Pizzica, des partitions et du rythme (demande de l'élève). L'ancienne,
+https://marof-music-rythm.pages.dev, marche toujours et écrit dans la même base.
 
 Ce dépôt est **public** : on n'y écrit ni code de suivi, ni clé, ni mot de passe, ni nom de compte.
 Les détails du compte Cloudflare sont dans le dépôt privé `mes-outils-infra` (fiche de l'application et `cloudflare.md`).
@@ -25,6 +27,7 @@ Les détails du compte Cloudflare sont dans le dépôt privé `mes-outils-infra`
 | Copie en ligne, GitHub Pages | ce dépôt, dossier `musique/rythme/` ; fabriquée par `musique/publier_en_ligne.py`, **jamais modifiée à la main** |
 | Adresse GitHub Pages | https://maaroufi-h.github.io/musique/musique/rythme/index.html (résultats gardés sur l'appareil seulement) |
 | Adresse Cloudflare (résultats gardés aussi en ligne) | **https://marof-music-rythm.pages.dev** (projet Pages `marof-music-rythm`, base D1 `marof-music-rythm-db`, liaison `DB`) ; en ligne depuis le 28/12/2026 |
+| Adresse commune (jeu, partitions, rythme) | **https://marof-technologies.pages.dev** : le rythme est à `/musique/rythme/` (raccourci `/rythme/`), son serveur à `/api/rythme/…`, même base D1 (liaison `DB_RYTHME`) ; assemblée par `Documents\MonSite\marof-technologies\build.py`, guide : `GESTION.md` du même dossier (sur l'ordinateur) |
 | Petit serveur des résultats | `rythme/cloudflare/_worker.js` (sur l'ordinateur ; pas dans ce dépôt) |
 | Dossier envoyé à Cloudflare | `rythme/cloudflare/dist/`, refait par `python -I -X utf8 cloudflare/build.py` |
 | Rapport technique complet | `rythme/RAPPORT_APPLI.md` (sur l'ordinateur) |
@@ -166,6 +169,12 @@ Serveur des résultats, sur l'ordinateur et sans compte : voir `cloudflare/build
 2. **Cloudflare** : `python -I -X utf8 cloudflare/build.py`, puis dépôt du dossier `cloudflare/dist` dans le tableau de bord
    (procédure : `prompts/deployer-app-cloudflare.md` du dépôt privé). Gratuit seulement ; pas de données d'essai en ligne ;
    ne rien créer ni supprimer sur le compte sans l'accord de l'élève.
+3. **Adresse commune** (depuis le 29/12/2026) : après l'étape 1, `python -I -X utf8 build.py` dans `Documents\MonSite\marof-technologies`,
+   essai local, dépôt de son dossier `dist` dans le projet `marof-technologies`, puis contrôle en ligne sans écriture
+   (`tests/navigateur.py <adresse> --sans-ecriture`). Tout est décrit dans le `GESTION.md` de ce dossier.
+
+Les réglages, la voix apprise et le code de suivi sont gardés par adresse dans le navigateur : à une nouvelle adresse,
+l'élève retrouve ses résultats en tapant son ancien code dans « Mon suivi » → « Nouveautés, idées et données ».
 
 ## 9. Règles à ne pas oublier
 
@@ -189,3 +198,4 @@ des essais d'exemple).
 Depuis le 29/12/2026, pas encore essayé non plus : dire les notes avec une vraie voix, un vrai micro, un téléphone. Si l'élève dit que
 ses notes sont mal reconnues : lui demander le fichier du bouton « Enregistrer 15 secondes pour le dépannage » (fenêtre « Ma voix »),
 qui reste sur son appareil tant qu'il ne le donne pas, et l'étudier sur l'ordinateur.
+| 29/12/2026 | Adresse commune demandée par l'élève : le jeu Pizzica, les partitions et le rythme à https://marof-technologies.pages.dev (nom choisi par lui). Le rythme y est servi à `/musique/rythme/`, avec le même serveur et la même base ; les anciennes adresses restent en service. Essayé sur l'ordinateur (bases d'essai) puis contrôlé en ligne sans rien écrire. |
