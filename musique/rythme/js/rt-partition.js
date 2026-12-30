@@ -68,13 +68,17 @@
     // Le guide : un anneau qui passe sous chaque note À SON HEURE. Tout son trajet est donné d'avance au navigateur (animation de
     // « transform ») : il avance donc en mesure même si la page est occupée, et n'attend jamais la frappe de l'élève.
     var guideEl = doc.createElement("div"); guideEl.className = "rt-guide";
-    var guideListe = null, guideAnim = null;
+    // Le même anneau en GRIS : il passe sous les silences et sous la suite des notes liées, là où l'on ne frappe pas (demande de l'owner,
+    // 30/12/2026). Deux éléments, dont on n'anime que la place et l'opacité : le navigateur les déplace sans rien redessiner.
+    var guideGris = doc.createElement("div"); guideGris.className = "rt-guide rt-guide-gris";
+    var guideListe = null, guideAnim = null, guideAnimGris = null;
     var temoinDom = { visible: false, sorte: "", x: null, y: null, d: 0 };
     hote.textContent = ""; hote.appendChild(zone); hote.appendChild(couche);
-    couche.appendChild(bande); couche.appendChild(tete); couche.appendChild(guideEl); couche.appendChild(temoinEl); hote.appendChild(bulle);
+    couche.appendChild(bande); couche.appendChild(tete); couche.appendChild(guideGris); couche.appendChild(guideEl); couche.appendChild(temoinEl); hote.appendChild(bulle);
 
     var osmd = null, ex = null, uneLigne = false, zoom = 1, pret = false;
     var elements = [], positions = [], boites = [], reperes = [];
+    var repos = {};                                           // silences et suites de notes liées dessinés : place (en noires depuis le début) → { q, x, y, sorte }
     var etats = {}, marques = [], teintes = {}, plageAB = null, durees = {};
     var elVersNote = null, courante = -1, rangeeVue = null, largeurDessin = 0;
     // discret : pendant le jeu, ni barre ni surlignage ni couleurs sur les notes (on les garde pour la fin) ; seul le point sous la note
@@ -127,8 +131,10 @@
     }
 
     /** relève, après chaque dessin : notes dessinées de chaque attaque, rectangles des mesures, repères de la tête de lecture */
+    function cleQ(q) { return (Math.round(q * 1000) / 1000).toFixed(3); }
     function releve() {
-      elements = []; positions = []; boites = []; reperes = []; elVersNote = new Map();
+      elements = []; positions = []; boites = []; reperes = []; elVersNote = new Map(); repos = {};
+      var silencesVus = [];
       var gs = osmd.GraphicSheet, ml = gs && gs.MeasureList;
       if (!ml) return;
       var rh = hote.getBoundingClientRect(), svgs = zone.querySelectorAll("svg"), u = 10 * osmd.zoom;
@@ -154,6 +160,11 @@
               var gns = gves[b].notes || [];
               for (var c = 0; c < gns.length; c++) {
                 var gn = gns[c], sn = gn.sourceNote;
+                if (sn && sn.isRest && sn.isRest() && !sn.IsGraceNote && sn.PrintObject !== false) {
+                  var vs = "1";
+                  try { vs = String(sn.ParentVoiceEntry.ParentVoice.VoiceId); } catch (e8) { /* voix inconnue */ }
+                  silencesVus.push({ s: s, m: m, q: q, gn: gn, y: yPortee, voix: vs });
+                }
                 if (!sn || (sn.isRest && sn.isRest()) || sn.IsGraceNote) continue;      // (les petites notes « cue » sont déjà écartées par le lecteur)
                 if (yPortee != null && isFinite(yPortee)) porteeDe.set(gn, yPortee);
                 var v = "1";
@@ -197,7 +208,7 @@
           g.forEach(function (gn) {
             var el = null;
             try { el = gn.getSVGGElement && gn.getSVGGElement(); } catch (e) { el = null; }
-            if (el && vus.indexOf(el) < 0) { vus.push(el); liste.push({ el: el, suite: src.suite, gn: gn }); }
+            if (el && vus.indexOf(el) < 0) { vus.push(el); liste.push({ el: el, suite: src.suite, gn: gn, src: src }); }
             else if (!el && !src.suite && sansElement[i] == null) {      // dessinée, mais pas d'élément à colorier (tablature)
               var yu = null;
               try { yu = gn.PositionAndShape.AbsolutePosition.y; } catch (e2) { yu = null; }
@@ -217,6 +228,13 @@
         }
         var src0 = ev.sources[0], bo = boites[ev.mesure];
         if (positions[i] && bo && liste.length && porteeDe.has(liste[0].gn)) positions[i].bas = bo.oy + (porteeDe.get(liste[0].gn) + 7.5) * u;   // bas de SA portée
+        liste.forEach(function (x) {                          // suite d'une note liée : on ne la refrappe pas ; l'anneau y passe en gris
+          if (!x.suite || !x.src || !ex.mesures[x.src.m] || !boites[x.src.m]) return;
+          try {
+            var t2 = x.el.querySelector(".vf-notehead") || x.el, r2 = t2.getBoundingClientRect(), b2 = boites[x.src.m], q2 = ex.mesures[x.src.m].q + x.src.pos;
+            if (r2.width > 0) repos[cleQ(q2)] = { q: q2, x: r2.left - rh.left + r2.width / 2, y: porteeDe.has(x.gn) ? b2.oy + (porteeDe.get(x.gn) + 7.5) * u : b2.y + b2.h, sorte: "liee" };
+          } catch (e9) { /* pas de place connue : pas d'anneau gris ici */ }
+        });
         if (positions[i] && bo && src0) {
           var rr = (parMesure[ev.mesure] || []).filter(function (x) { return Math.abs(x.q - src0.pos) < 1e-4; })[0];
           if (rr) decalages.push(positions[i].x + positions[i].w / 2 - (bo.ox + rr.xu * u));
@@ -234,6 +252,22 @@
         l.push({ q: dq > 0 ? dq : 1e9, x: bx.x + bx.w });
         reperes[m] = rangeReperes(l);
       }
+
+      // 3 bis. silences dessinés, sur la portée (et la voix) que l'on joue : l'anneau gris y passera
+      var porteeEx = 0, voixEx = null;
+      if (!uneLigne) {
+        try { porteeEx = ex.evenements[0].sources[0].portee - 1; } catch (e10) { porteeEx = 0; }
+        if (ex.selection && ex.selection.type === "voix") voixEx = String(ex.selection.id);
+      }
+      silencesVus.forEach(function (r) {
+        var b3 = boites[r.m];
+        if (!b3 || !ex.mesures[r.m] || r.s !== porteeEx || (voixEx !== null && r.voix !== voixEx)) return;
+        var x3 = null, q3 = ex.mesures[r.m].q + r.q;
+        try { var e3 = r.gn.getSVGGElement && r.gn.getSVGGElement(), r3 = e3 ? e3.getBoundingClientRect() : null; if (r3 && r3.width > 0) x3 = r3.left - rh.left + r3.width / 2; } catch (e11) { x3 = null; }
+        if (x3 == null && (reperes[r.m] || []).length) x3 = xA(reperes[r.m], r.q);
+        if (x3 == null || repos[cleQ(q3)]) return;
+        repos[cleQ(q3)] = { q: q3, x: x3, y: r.y != null && isFinite(r.y) ? b3.oy + (r.y + 7.5) * u : b3.y + b3.h, sorte: "silence" };
+      });
 
       // 4. attaques dessinées sans élément à colorier : une pastille de couleur sera posée à leur place
       sansElement.forEach(function (se, i) {
@@ -373,27 +407,52 @@
       var p = positions[i], b = boites[ex.evenements[i].mesure];
       return p && b ? { x: p.x + p.w / 2, y: (p.bas != null ? p.bas : b.y + b.h) - 6 * zoom } : null;
     }
+    /** place de l'anneau gris sous le silence (ou la suite de note liée) dessiné à la position q, ou null */
+    function sousRepos(q) {
+      var r = pret ? repos[cleQ(q)] : null;
+      return r ? { x: r.x, y: r.y - 6 * zoom } : null;
+    }
+    /** silences et suites de notes liées dessinés : [{ q (en noires depuis le début), sorte : 'silence' | 'liee' }], dans l'ordre */
+    function listeRepos() {
+      if (!pret) return [];
+      return Object.keys(repos).map(function (k) { return { q: repos[k].q, sorte: repos[k].sorte }; }).sort(function (a, b) { return a.q - b.q; });
+    }
     /**
-     * liste : [{ i : note, t : heure où l'anneau doit y être (ms, performance.now()) }], dans l'ordre ; null : plus d'anneau.
-     * modele = true : pendant « Écouter ».
+     * liste : [{ i : note, t : heure où l'anneau doit y être (ms, performance.now()) } ou { q, gris: true, t } pour un silence ou la
+     * suite d'une note liée], dans l'ordre ; null : plus d'anneau. modele = true : pendant « Écouter ».
      */
     function guide(liste, modele) { guideListe = liste && liste.length ? { l: liste, modele: !!modele } : null; poseGuide(); }
     function poseGuide() {
       if (guideAnim) { guideAnim.cancel(); guideAnim = null; guideEl.classList.remove("rt-guide-la"); }
+      if (guideAnimGris) { guideAnimGris.cancel(); guideAnimGris = null; }
       if (!guideListe || !pret || !guideEl.animate) return;
       var pas = [];
-      guideListe.l.forEach(function (g) { var o = sousNote(g.i); if (o) pas.push({ t: g.t, tr: "translate(" + o.x + "px," + o.y + "px)" }); });
+      guideListe.l.forEach(function (g) {
+        var o = g.gris ? sousRepos(g.q) : sousNote(g.i);
+        if (o) pas.push({ t: g.t, tr: "translate(" + o.x + "px," + o.y + "px)", gris: !!g.gris });
+      });
+      pas.sort(function (a, b) { return a.t - b.t; });
       if (!pas.length) return;
       var d = Math.max(15, Math.round(20 * zoom)), t0 = pas[0].t - 1, D = pas[pas.length - 1].t + 1 - t0;
       guideEl.className = "rt-guide" + (guideListe.modele ? " rt-guide-modele" : "");
-      guideEl.style.width = guideEl.style.height = d + "px"; guideEl.style.margin = (-d / 2) + "px 0 0 " + (-d / 2) + "px";
-      // chaque étape tient sa place jusqu'à la suivante ; avant la première note, l'anneau l'attend déjà
-      var im = [{ transform: pas[0].tr, offset: 0, easing: "steps(1, end)" }];
-      pas.forEach(function (p) { im.push({ transform: p.tr, offset: Math.min(1, (p.t - t0) / D), easing: "steps(1, end)" }); });
-      im.push({ transform: pas[pas.length - 1].tr, offset: 1 });
-      guideAnim = guideEl.animate(im, { duration: D, fill: "both" });
-      guideAnim.startTime = t0;
-      guideEl.classList.add("rt-guide-la");
+      [guideEl, guideGris].forEach(function (g) { g.style.width = g.style.height = d + "px"; g.style.margin = (-d / 2) + "px 0 0 " + (-d / 2) + "px"; });
+      // Chaque étape tient sa place jusqu'à la suivante ; avant la première note, l'anneau l'attend déjà. L'anneau bleu ne va que de note
+      // en note et s'efface pendant un silence ; l'anneau gris ne va que de silence en silence et s'efface pendant une note.
+      function images(gris) {
+        var tr = null, k;
+        for (k = 0; k < pas.length; k++) if (pas[k].gris === gris) { tr = pas[k].tr; break; }
+        if (tr === null) return null;
+        var im = [{ transform: tr, opacity: pas[0].gris === gris ? 1 : 0, offset: 0, easing: "steps(1, end)" }];
+        pas.forEach(function (p) {
+          if (p.gris === gris) tr = p.tr;
+          im.push({ transform: tr, opacity: p.gris === gris ? 1 : 0, offset: Math.min(1, (p.t - t0) / D), easing: "steps(1, end)" });
+        });
+        im.push({ transform: tr, opacity: pas[pas.length - 1].gris === gris ? 1 : 0, offset: 1 });
+        return im;
+      }
+      var bleu = images(false), gris = images(true);
+      if (bleu) { guideAnim = guideEl.animate(bleu, { duration: D, fill: "both" }); guideAnim.startTime = t0; guideEl.classList.add("rt-guide-la"); }
+      if (gris) { guideAnimGris = guideGris.animate(gris, { duration: D, fill: "both" }); guideAnimGris.startTime = t0; }
     }
     function placeTemoin() {
       var v = temoinVu, x = null, y = null, o = v ? sousNote(v.i) : null;
@@ -541,13 +600,17 @@
 
     return { affiche: affiche, redessine: redessine, largeurChangee: largeurChangee, colore: colore, marqueDuree: marqueDuree, marqueTrop: marqueTrop,
              teinte: teinte, plage: plage, plages: plages, efface: efface, effaceDepuis: effaceDepuis, surligne: surligne, lecture: lecture, vaMesure: vaMesure, deuxLignes: deuxLignes,
-             montreBulle: montreBulle, fermeBulle: fermeBulle, regleDiscret: regleDiscret, temoin: temoin, guide: guide,
+             montreBulle: montreBulle, fermeBulle: fermeBulle, regleDiscret: regleDiscret, temoin: temoin, guide: guide, repos: listeRepos, sousNote: sousNote,
              zoom: function () { return zoom; }, pret: function () { return pret; }, _osmd: function () { return osmd; },
              /** pour les essais : nombre d'attaques retrouvées sur le dessin, rectangles, repères */
              etat: function () {
                var t = 0, pts = 0; positions.forEach(function (p) { if (p) { t++; if (p.point) pts++; } });
                return { notes: ex ? ex.evenements.length : 0, trouvees: t, pastilles: pts, mesures: boites.filter(Boolean).length, positions: positions, boites: boites, reperes: reperes, etats: etats, marques: marques.slice(),
-                        guide: guideAnim ? { pas: guideListe.l.length, x: new root.DOMMatrix(root.getComputedStyle(guideEl).transform).e } : null,
+                        guide: guideAnim ? { pas: guideListe.l.filter(function (g) { return !g.gris; }).length, x: new root.DOMMatrix(root.getComputedStyle(guideEl).transform).e,
+                                             vu: +root.getComputedStyle(guideEl).opacity > 0.5, gris: guideListe.l.filter(function (g) { return g.gris; }).length, liste: guideListe.l,
+                                             xGris: guideAnimGris ? new root.DOMMatrix(root.getComputedStyle(guideGris).transform).e : null,
+                                             grisVu: !!guideAnimGris && +root.getComputedStyle(guideGris).opacity > 0.5 } : null,
+                        repos: Object.keys(repos).map(function (k) { return repos[k]; }).sort(function (a, b) { return a.q - b.q; }),
                         discret: discret, barre: !tete.hidden, bande: !bande.hidden,
                         temoin: temoinVu && temoinDom.visible ? { i: temoinVu.i, q: temoinVu.q, sorte: temoinVu.sorte, x: temoinVu.x, y: temoinVu.y } : null,
                         peintes: zone.querySelectorAll(ETATS.map(function (e) { return ".rt-n-" + e; }).join(",")).length + couche.querySelectorAll(".rt-point, .rt-trop, .rt-duree").length };

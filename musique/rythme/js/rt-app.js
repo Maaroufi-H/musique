@@ -356,6 +356,7 @@
     msg.push("Tolérance " + n.nom + " : parfait jusqu'à " + n.parfait + " ms d'écart, bien jusqu'à " + n.bon + " ms, raté au-delà de " + n.fenetre + " ms" +
              " (ces marges se resserrent toutes seules quand deux notes sont très rapprochées).");
     $("rtModeMsg").textContent = msg.join(" ");
+    $("rtModeGammeBloc").hidden = ex.aHauteurs || !magasin.gammes().length;      // le bouton gris ne peut rien dire : un vrai bouton mène là où le mode existe
     $("rtNiveau").querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === reglages.niveau)); });
     $("rtFrappe").hidden = E.mode === 2; $("rtClavier").hidden = E.mode !== 2;
     if (RT.voix && RT.voix.maj) RT.voix.maj();
@@ -489,6 +490,8 @@
     gardeEcran(etat !== "repos");
     var actif = etat === "jeu" || etat === "pause" || etat === "ecoute", occupe = actif || etat === "calibrage", notes = !!(E.ex && E.ex.evenements.length);
     $("rt").classList.toggle("rt-joue", etat === "jeu" || etat === "pause");
+    $("rt").classList.toggle("rt-en-cours", etat === "jeu");   // la partition devient une zone de frappe : un doigt ne la fait plus défiler
+    $("rtJeuPause").textContent = etat === "pause" ? "▶ Reprendre" : "⏸ Pause";
     doc.body.classList.toggle("rt-en-jeu", etat === "jeu" || etat === "pause");
     ajusteCadre();
     $("rtCommencer").textContent = etat === "jeu" || etat === "pause" ? "■ Arrêter" : "▶ Commencer";
@@ -498,7 +501,7 @@
     $("rtRecommencer").disabled = !notes || !(etat === "jeu" || etat === "pause" || (etat === "repos" && !!dernier));
     $("rtEcouter").textContent = etat === "ecoute" ? "■ Arrêter l'écoute" : "🎧 Écouter";
     $("rtEcouter").disabled = !notes || etat === "jeu" || etat === "pause" || etat === "calibrage";
-    ["rtPartie", "rtVoix", "rtDe", "rtA", "rtTout", "rtAffichage", "rtZoomMoins", "rtZoomPlus", "rtCalibrer", "rtLatence", "rtExiger", "rtDurees", "rtParler", "rtParleRegler"].forEach(function (id) { $(id).disabled = occupe && !(id === "rtCalibrer" && etat === "calibrage"); });
+    ["rtPartie", "rtVoix", "rtDe", "rtA", "rtTout", "rtAffichage", "rtZoomMoins", "rtZoomPlus", "rtCalibrer", "rtLatence", "rtExiger", "rtDurees", "rtParler", "rtParleRegler", "rtSonNotes"].forEach(function (id) { $(id).disabled = occupe && !(id === "rtCalibrer" && etat === "calibrage"); });
     $("rtMode").querySelectorAll("button").forEach(function (b) { b.disabled = occupe || (b.getAttribute("data-v") === "2" && !(E.ex && E.ex.aHauteurs)); });
     $("rtNiveau").querySelectorAll("button").forEach(function (b) { b.disabled = occupe; });
     $("rtCalibrer").textContent = etat === "calibrage" ? "Arrêter" : "Mesurer";
@@ -605,7 +608,9 @@
     J = { ecoute: !!ecoute, plages: pl, iPlage: 0, notes: notes, niveau: n, facteur: f, mode: E.mode, bpm: E.bpm, vitesseChangee: false,
           complet: pl.length === 1 && pl[0][0] === 0 && pl[0][1] === ex.mesures.length - 1,
           ouvertes: {}, arrets: {}, reels: {}, fileTemps: [], iNote: 0, surlignee: -1, courant: null, juge: null, robot: robot, aFrappe: false, enDecompte: false, images: 0, retour: null,
-          temoin: null, suivi: null, tDebut: horloge.maintenant(), source: "", parle: !!parle, retardVoix: parle ? retardVoixS() : 0 };
+          temoin: null, suivi: null, tDebut: horloge.maintenant(), source: "", parle: !!parle, retardVoix: parle ? retardVoixS() : 0,
+          // son des notes pendant le jeu : pas au micro (il les entendrait à la place de la voix)
+          sonNotes: !ecoute && !!reglages.sonNotes && !parle, sonnees: 0 };
     if (!ecoute) {
       J.juge = SC.juge({ notes: notes, silences: ex.silences.filter(function (s) { return dans(s.mesure); }), niveau: n, facteur: f, mode: E.mode,
                          // à la voix : on ne dit pas « dièse », et un mot n'a pas de « relâchement »
@@ -652,7 +657,7 @@
     var dec = M.decompte(ex, a), sDeb = ex.mesures[a].s, sFin = finMesure(b), nA = nbTemps(ex.mesures[a]);
     dec.forEach(function (d) { plan.push({ s: d.s, type: "clic", n: d.n, fort: d.fort, decompte: true, total: nA }); });
     M.battements(ex, a, b).forEach(function (t) { plan.push({ s: t.s, type: "clic", n: t.n, fort: t.fort, decompte: false, total: nbTemps(ex.mesures[t.mesure]) }); });
-    if (J.ecoute) J.notes.forEach(function (e) { if (e.mesure >= a && e.mesure <= b) plan.push({ s: e.s, type: "note", ev: e }); });
+    if (J.ecoute || J.sonNotes) J.notes.forEach(function (e) { if (e.mesure >= a && e.mesure <= b) plan.push({ s: e.s, type: "note", ev: e }); });
     var queue = J.ecoute ? 0.05 : ((J.niveau.fenetre + 220) / 1000 + Math.max(0, latS()) + J.retardVoix) * J.facteur;
     J.iPlage = k;
     J.courant = { a: a, b: b, sDeb: sDeb, sFin: sFin, sEntree: dec.length ? dec[0].s : sDeb };
@@ -666,13 +671,27 @@
     poseGuide();
     if (J.robot) planifieRobot(a, b);
   }
-  /** donne d'avance à l'affichage l'heure de passage de l'anneau sous chaque note du passage en cours */
+  /**
+   * Donne d'avance à l'affichage l'heure de passage de l'anneau sous chaque note du passage en cours. Sous un silence et sous la suite
+   * d'une note liée, il passe aussi, en GRIS : le regard garde la pulsation, et le gris dit « ici, on ne frappe pas » (30/12/2026).
+   */
   function poseGuide() {
     if (!J || !J.courant || moteur.etat() !== "marche") return;
     if (!J.ecoute && !reglages.anneau) { partition.guide(null); return; }
-    var c = J.courant, d = latImageS() - AVANCE_IMAGE;
-    partition.guide(J.notes.filter(function (e) { return e.mesure >= c.a && e.mesure <= c.b; })
-      .map(function (e) { return { i: e.i, t: (moteur.tDe(e.s) + d) * 1000 }; }), J.ecoute);
+    var c = J.courant, d = latImageS() - AVANCE_IMAGE, ex = E.ex;
+    var l = J.notes.filter(function (e) { return e.mesure >= c.a && e.mesure <= c.b; })
+      .map(function (e) { return { i: e.i, t: (moteur.tDe(e.s) + d) * 1000 }; });
+    var qA = ex.mesures[c.a].q, qB = c.b + 1 < ex.mesures.length ? ex.mesures[c.b + 1].q : Infinity, prises = {};
+    l.forEach(function (x) { prises[Math.round(ex.evenements[x.i].q * 1000)] = 1; });
+    partition.repos().forEach(function (r) {
+      if (r.q < qA - 1e-6 || r.q >= qB - 1e-6 || prises[Math.round(r.q * 1000)]) return;
+      // un silence dessiné ne compte que s'il tombe dans un vrai trou de la voix jouée (pas le silence d'une autre voix pendant une note)
+      if (r.sorte === "silence" && !ex.silences.some(function (z) { return r.q >= z.q - 1e-6 && r.q < z.q + z.dq - 1e-6; })) return;
+      prises[Math.round(r.q * 1000)] = 1;
+      l.push({ q: r.q, gris: true, t: (moteur.tDe(ex.carte.sDe(r.q)) + d) * 1000 });
+    });
+    l.sort(function (x, y) { return x.t - y.t; });
+    partition.guide(l, J.ecoute);
   }
 
   /**
@@ -707,6 +726,11 @@
     if (e.type === "clic") {
       if (e.decompte || J.ecoute || reglages.metronome) sons.clic(te, e.fort, 0.5);
       J.fileTemps.push({ te: te, n: e.n, fort: e.fort, decompte: e.decompte, total: e.total });
+    } else if (e.type === "note" && !J.ecoute) {
+      // pendant le jeu : la note ÉCRITE, à sa hauteur et pour sa durée, quel que soit le son choisi pour la frappe
+      J.sonnees++;
+      if (e.ev.midi != null) sons.note(te, e.ev.ds / moteur.facteur(), e.ev.midi + (E.ex.transpose || 0), 0.24);
+      else sons.frappe(te, "piano", 0.45);
     } else if (e.type === "note") {
       if (J.mode === 2 && e.ev.midi != null) sons.note(te, e.ev.ds / moteur.facteur(), e.ev.midi + (E.ex.transpose || 0), 0.3);
       else sons.frappe(te, instrument(), 0.6);
@@ -842,6 +866,8 @@
       var ev = E.ex.evenements[r.i];
       J.reels[r.i] = { attendu: ev.s / moteur.facteurA(a.t - lat), ecartMs: r.ecartMs };
       poseTemoin(r.i, (r.classe === "parfait" || r.classe === "bon") && r.hauteur !== "fausse" && r.hauteur !== "alteration");
+      if (r.large && J.suivi) J.suivi.erreur();               // frappe loin de sa note : une erreur de l'élève, pas un retard de l'appareil
+      if (r.remplace) partition.marqueTrop(E.ex.carte.qDe(r.remplace.s));      // la frappe d'avant, trop loin, devient une frappe en trop
       partition.colore(r.i, r.hauteur === "fausse" ? "fausse" : r.hauteur === "alteration" ? "alteration" : r.classe);
       retourPlusTard(SC.phrase(r), r.ecartMs, J.juge.seuilsDe(r.k));
     } else {                                                  // frappe qui ne tombe sur aucune note à jouer : point rouge à SA place,
@@ -1085,6 +1111,7 @@
       hote.appendChild(el("p", null, "Tes frappes arrivaient régulièrement " + Math.abs(b) + " ms " + (b > 0 ? "après" : "avant") + " le clic. L'application s'est réglée toute seule là-dessus : rien à faire."));
       hote.hidden = false; return;
     }
+    // les frappes loin de leur note comptent ici : toutes au même endroit (150 à 330 ms), c'est un appareil jamais réglé, et l'on sait de combien
     var ec = d.res.notes.filter(function (r) { return r.etat === "jouee" && r.ecartMs != null; }).map(function (r) { return r.ecartMs; });
     if (ec.length >= 6) {
       var med = SC.mediane(ec), disp = SC.mediane(ec.map(function (e) { return Math.abs(e - med); }));
@@ -1323,6 +1350,10 @@
       var b = e.target.closest("button"); if (!b || b.disabled) return;
       regleMode(+b.getAttribute("data-v")); sauvePrefs();
     });
+    $("rtModeGamme").addEventListener("click", function () {
+      var g = magasin.gammes();
+      if (g.length && E.etat === "repos") ouvre(g[0].id, { mode: 2 });
+    });
     $("rtNiveau").addEventListener("click", function (e) {
       var b = e.target.closest("button"); if (!b || b.disabled) return;
       reglages.niveau = b.getAttribute("data-v"); magasin.enregistreReglages(reglages); majMode();
@@ -1339,6 +1370,10 @@
     $("rtPause").addEventListener("click", function () { if (E.etat === "pause") reprend(); else pause(); });
     $("rtRecommencer").addEventListener("click", function () { commence(J ? J.plages : dernier ? dernier.run.plages : null); });
     $("rtEcouter").addEventListener("click", function () { if (E.etat === "ecoute") arrete(); else commence(null, true); });
+    // les mêmes commandes, en haut de l'écran pendant le jeu : sur un téléphone, la rangée du dessus n'est plus visible à ce moment-là
+    $("rtJeuPause").addEventListener("click", function () { if (E.etat === "pause") reprend(); else pause(); });
+    $("rtJeuRecommencer").addEventListener("click", function () { if (J && (E.etat === "jeu" || E.etat === "pause")) commence(J.plages); });
+    $("rtJeuArreter").addEventListener("click", function () { if (E.etat === "jeu" || E.etat === "pause") arrete(); });
 
     $("rtAffichage").addEventListener("change", function () { reglages.affichage = this.value; magasin.enregistreReglages(reglages); dessinePartition(); });
     function zoome(d) {
@@ -1354,7 +1389,7 @@
 
     // réglages
     $("rtLatence").value = reglages.latenceMs; $("rtExiger").checked = !!reglages.exigerAlterations; $("rtDurees").checked = !!reglages.jugerDurees;
-    $("rtMetronome").checked = !!reglages.metronome; $("rtAideVisuelle").checked = !!reglages.aideVisuelle; $("rtAnneau").checked = !!reglages.anneau; $("rtVolume").value = Math.round(reglages.volume * 100);
+    $("rtMetronome").checked = !!reglages.metronome; $("rtAideVisuelle").checked = !!reglages.aideVisuelle; $("rtAnneau").checked = !!reglages.anneau; $("rtSonNotes").checked = !!reglages.sonNotes; $("rtVolume").value = Math.round(reglages.volume * 100);
     // son de la frappe : « Aucun son » ou un instrument ; le bouton à côté le fait entendre
     var choixInstr = $("rtInstrument");
     [{ cle: "aucun", nom: "Aucun son" }].concat(RT.moteur.INSTRUMENTS).forEach(function (x) {
@@ -1373,7 +1408,7 @@
     $("rtInstrumentEssai").addEventListener("click", essaieInstrument);
     $("rtVibration").checked = !!reglages.vibration; $("rtVibrationBloc").hidden = !(root.navigator && root.navigator.vibrate && magasin.tactile());
     $("rtLatence").addEventListener("change", function () { reglages.latenceMs = reglages.latenceSonMs = borne(Math.round(+this.value) || 0, -150, 500); this.value = reglages.latenceMs; magasin.enregistreReglages(reglages); });
-    [["rtExiger", "exigerAlterations"], ["rtDurees", "jugerDurees"], ["rtMetronome", "metronome"], ["rtAideVisuelle", "aideVisuelle"], ["rtAnneau", "anneau"], ["rtVibration", "vibration"]].forEach(function (p) {
+    [["rtExiger", "exigerAlterations"], ["rtDurees", "jugerDurees"], ["rtMetronome", "metronome"], ["rtAideVisuelle", "aideVisuelle"], ["rtAnneau", "anneau"], ["rtVibration", "vibration"], ["rtSonNotes", "sonNotes"]].forEach(function (p) {
       $(p[0]).addEventListener("change", function () { reglages[p[1]] = this.checked; magasin.enregistreReglages(reglages); });
     });
     $("rtVolume").addEventListener("input", function () { reglages.volume = borne(+this.value / 100, 0, 1); sons.regleVolume(reglages.volume); magasin.enregistreReglages(reglages); });
@@ -1397,6 +1432,9 @@
     // frappes : clavier + boutons
     entrees.brancheClavier(root);
     entrees.pave($("rtFrappe"), "frappe", null);
+    // Écran tactile, mode « Rythme » : toute la partition est aussi une zone de frappe. Un doigt posé un peu au-dessus du bouton
+    // comptait pour rien (note « oubliée ») et pouvait même faire défiler la partition en plein jeu.
+    entrees.pave($("rtCadre"), "cadre", null, { sansAspect: true, si: function (ev) { return E.etat === "jeu" && E.mode === 1 && ev.pointerType !== "mouse"; } });
     entrees.pave($("rtCalibFrappe"), "calibrage", null);
     RT.entrees.libellesTouches().then(function (l) {
       libelles = l;
@@ -1473,6 +1511,7 @@
     etat: function () {
       return { etat: E.etat, id: E.fiche ? E.fiche.id : null, mode: E.mode, bpm: E.bpm, de: E.de, a: E.a, vue: E.vue, partie: E.partie, selection: E.selection,
                notes: E.ex ? E.ex.evenements.length : 0, mesures: E.ex ? E.ex.mesures.length : 0, aHauteurs: E.ex ? E.ex.aHauteurs : false,
+               sonNotes: J ? J.sonNotes : null, sonnees: J ? J.sonnees : null,
                facteur: J ? J.facteur : null, plage: J && J.courant ? [J.courant.a, J.courant.b] : null, mPause: J ? J.mPause : null,
                sons: sons.etat(), retardMax: moteur.retardMax(), partition: partition.etat(), refusDessin: E.refusDessin || [], ligne: !!E.xmlLigne };
     },

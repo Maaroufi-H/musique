@@ -58,6 +58,8 @@ body.rt-voile-ouvert { overflow: hidden; }
 .rt-lib { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
 .rt-vitesse, .rt-plage, .rt-pcts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .rt-plage label { display: inline-flex; align-items: center; gap: 6px; }
+.rt-coche { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; cursor: pointer; }
+.rt-coche input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 
 /* ---------------------------------------------------------------- boutons */
 .rt-btn {
@@ -108,6 +110,10 @@ body.rt-voile-ouvert { overflow: hidden; }
   background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 14px 0 12px; min-height: 78px;
   position: relative; contain: layout paint style; will-change: transform;      /* sa propre couche : ses textes ne font pas redessiner la page */
 }
+/* pause, recommencer, arrêter : en haut de l'écran pendant le jeu (30/12/2026 : sur un téléphone, la rangée de boutons du dessus n'est plus visible) */
+.rt-commandes { display: none; }
+.rt-joue .rt-commandes { display: flex; gap: 8px; grid-column: 1 / -1; order: -1; }
+.rt-commandes .rt-btn { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 4px 4px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rt-temps { display: flex; gap: 8px; flex-wrap: wrap; }
 .rt-t {
   width: 42px; height: 42px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center;
@@ -142,6 +148,9 @@ body.rt-voile-ouvert { overflow: hidden; }
 .rt-joue .rt-tableau { margin-bottom: 6px; scroll-margin-top: 4px; }
 .rt-joue .rt-pave { margin-top: 0; padding: 6px 0 4px; }
 .rt-joue .rt-retour2:empty { display: none; }
+/* pendant le jeu, la partition est une zone de frappe (mode « Rythme ») : un doigt ne la fait plus défiler ; elle avance toute seule */
+.rt-en-cours .rt-cadre { touch-action: none; }
+@media (pointer: coarse) { .rt-en-cours .rt-cadre { overflow: hidden; } }
 .rt-partition { position: relative; min-height: 110px; color-scheme: light; color: #1f2328; }
 /* Le dessin de la partition est lourd (des centaines de traits). Il a sa propre couche : quand autre chose change à l'écran pendant le jeu
    (le point sous la note, le battement, le texte « Parfait »), le navigateur ne le redessine pas. Sans cela, un téléphone lent passait
@@ -160,6 +169,8 @@ body.rt-voile-ouvert { overflow: hidden; }
   position: absolute; left: 0; top: 0; border-radius: 50%; border: 3px solid #1f6fb4; box-sizing: border-box; opacity: 0; will-change: transform;
 }
 .rt-guide.rt-guide-la { opacity: 1; }
+/* le même anneau, gris et plein : sous un silence ou sous la suite d'une note liée (on ne frappe pas) */
+.rt-guide.rt-guide-gris { border-color: #7d838d; background: rgba(125, 131, 141, .42); }
 .rt-guide.rt-guide-modele { background: #1f6fb4; }
 .rt-temoin-juste { background: #1aa33f; }
 .rt-temoin-faux { background: #d81b1b; }
@@ -301,6 +312,10 @@ body.rt-en-jeu #nrBtn, body.rt-en-jeu #nrPan { display: none !important; }
   .rt-joue .rt-jauge { height: 26px; }
   .rt-joue .rt-frappe { min-height: 48px; } .rt-joue .rt-frappe small { display: none; }
   .rt-joue .rt-touche { min-height: 46px; }
+  .rt-joue .rt-commandes { grid-column: auto; order: 3; gap: 5px; }
+  .rt-joue .rt-commandes .rt-btn { flex: 0 0 auto; min-height: 30px; padding: 2px 8px; font-size: 13px; }
+  .rt-joue .rt-jauge { display: none; }
+  .rt-joue .rt-tableau { grid-template-columns: auto minmax(0, 1fr) auto; }
 }
 
 @media print { .rt-pave, .rt-actions, #rtChoix, #rtReglages, #rtAide { display: none; } }
@@ -364,6 +379,24 @@ body.rt-en-jeu #nrBtn, body.rt-en-jeu #nrPan { display: none !important; }
 .rt-journal-ligne span { flex: 1 1 220px; }
 .rt-suivi textarea, .rt-suivi input[type="text"] { font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; width: 100%; max-width: 520px; min-height: 40px; }
 .rt-suivi input[type="text"] { max-width: 300px; letter-spacing: .04em; }
+/* ---- compte : nom d'utilisateur et mot de passe (30/12/2026) ---- */
+.rt-compte { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 0 0 12px; background: var(--bg); }
+.rt-compte p { margin: 4px 0 6px; }
+.rt-compte-form { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-end; }
+.rt-compte-form label { display: flex; flex-direction: column; gap: 3px; font-size: 14px; color: var(--muted); flex: 1 1 180px; max-width: 280px; }
+.rt-compte-form input { font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; min-height: 42px; width: 100%; letter-spacing: 0; }
+.rt-compte-form .rt-actions { margin: 0; flex: 1 1 100%; align-items: center; }
+.rt-compte-form .rt-actions .rt-btn { white-space: nowrap; padding-left: 12px; padding-right: 12px; }
+.rt-compte-form label.rt-compte-voir { flex: 1 1 100%; max-width: none; flex-direction: row; align-items: center; min-height: 36px; color: var(--ink); }
+.rt-compte-form label.rt-compte-voir input { width: 20px; min-height: 0; height: 20px; }
+.rt-compte .rt-pli { margin-top: 6px; }
+#rtCompteSortir { margin-left: 8px; }
+.rt-eleves { width: 100%; border-collapse: collapse; font-size: 14px; }
+.rt-eleves th, .rt-eleves td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.rt-eleves th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+.rt-eleves-cadre { overflow-x: auto; }
+.rt-eleve-fiche { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 10px 0 4px; background: var(--paper); }
+.rt-eleve-fiche h4 { margin: 0 0 6px; font-size: 16px; }
 .rt-code { font-family: ui-monospace, Consolas, monospace; letter-spacing: .04em; overflow-wrap: anywhere; }
 
 /* ---- dire les notes à voix haute (29/12/2026) : la ligne sous les boutons, la fenêtre « Ma voix » ---- */

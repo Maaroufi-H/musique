@@ -135,6 +135,7 @@
     // v : version des réglages gardés (3 depuis le 28/12/2026)
     var REGLAGES_DEFAUT = { niveau: "normal", latenceMs: 0, exigerAlterations: true, jugerDurees: true, metronome: true, sonFrappes: true, instrument: "bois",
                             aideVisuelle: false, anneau: true, vibration: false,
+                            sonNotes: true,                 // pendant le jeu, chaque note de la partition est jouée à son heure (demande de l'owner, 30/12/2026)
                             // voix : dire le nom des notes au micro (mode « Rythme + notes ») ; latenceVoixMs : retard du micro, mesuré à part
                             voix: false, latenceVoixMs: 60, voixRegleLe: "",
                             volume: 0.8, zoom: 0, affichage: "origine", calibreLe: "", calibrageVu: false,
@@ -152,7 +153,7 @@
       // les téléphones le 27/12 (version 2), parce qu'il y sort avec un retard que la page ne peut pas enlever : pour des réglages
       // gardés avant la version 3, il est donc remis une fois. L'élève peut choisir « Aucun son », et ce choix est gardé.
       if (!(r.v >= 3)) o.sonFrappes = true;
-      o.sonFrappes = !!o.sonFrappes; o.aideVisuelle = !!o.aideVisuelle; o.anneau = o.anneau !== false;
+      o.sonFrappes = !!o.sonFrappes; o.aideVisuelle = !!o.aideVisuelle; o.anneau = o.anneau !== false; o.sonNotes = o.sonNotes !== false;
       o.instrument = typeof o.instrument === "string" && o.instrument ? o.instrument : "bois";
       o.v = 3; o.calibreLe = typeof o.calibreLe === "string" ? o.calibreLe : ""; o.calibrageVu = !!o.calibrageVu; o.vibration = !!o.vibration;
       if (!RT.score || !RT.score.NIVEAUX[o.niveau]) o.niveau = "normal";

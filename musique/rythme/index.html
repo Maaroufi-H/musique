@@ -6,7 +6,7 @@
 <title>Rhythm Trainer : rythme et solfège</title>
 <link rel="stylesheet" href="../../assets/site.css">
 <link rel="stylesheet" href="../../assets/hub.css">
-<link rel="stylesheet" href="rythme.css?v=20261229d">
+<link rel="stylesheet" href="rythme.css?v=20261230a">
 </head>
 <body>
 <header class="site-bar"><div class="in">
@@ -26,6 +26,38 @@
       <h2 id="rtSuiviTitre">Mon suivi</h2>
       <p class="rt-note" id="rtSuiviEtat"></p>
     </div>
+    <div class="rt-compte" id="rtCompte" hidden>
+      <div id="rtCompteDehors">
+        <p><b>Ton compte.</b> Avec un nom et un mot de passe, chacun a son parcours, et le retrouve sur tous ses appareils.</p>
+        <form class="rt-compte-form" id="rtCompteForm">
+          <label>Nom d'utilisateur<input type="text" id="rtCompteNom" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24"></label>
+          <label>Mot de passe<input type="password" id="rtCompteMdp1" name="password" autocomplete="current-password" maxlength="72"></label>
+          <label class="rt-coche rt-compte-voir"><input type="checkbox" id="rtCompteVoir"> Voir le mot de passe</label>
+          <div class="rt-actions">
+            <button type="submit" class="rt-btn rt-principal" id="rtCompteEntrer">Se connecter</button>
+            <button type="button" class="rt-btn" id="rtCompteCreer">Créer mon compte</button>
+          </div>
+        </form>
+        <details class="rt-pli"><summary>Comment ça marche ?</summary>
+        <p class="rt-note">Pas d'adresse e-mail à donner. Choisis un nom de 3 à 24 signes (lettres sans accent, chiffres, point, tiret) et un mot de passe d'au moins 6 signes.
+        Note-le bien : sans e-mail, il ne peut pas t'être renvoyé (l'administrateur peut seulement t'en donner un nouveau).
+        En créant ton compte, les essais déjà faits sur cet appareil y entrent. Ton mot de passe ne quitte jamais ton appareil : seule une empreinte calculée ici est envoyée.
+        Sans compte, tout marche aussi : tes résultats restent liés à cet appareil.</p></details>
+      </div>
+      <div id="rtCompteDedans" hidden>
+        <p>Connecté : <b id="rtCompteQui"></b> <span class="rt-note" id="rtCompteRole"></span>
+          <button type="button" class="rt-btn rt-petit" id="rtCompteSortir">Se déconnecter</button></p>
+        <details class="rt-pli" id="rtCompteMdp"><summary>Changer mon mot de passe</summary>
+          <div class="rt-compte-form">
+            <label>Mot de passe actuel<input type="password" id="rtCompteMdpAncien" autocomplete="current-password" maxlength="72"></label>
+            <label>Nouveau mot de passe<input type="text" id="rtCompteMdpNeuf" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="72"></label>
+            <div class="rt-actions"><button type="button" class="rt-btn rt-petit" id="rtCompteMdpBtn">Changer</button><span class="rt-note" id="rtCompteMdpMsg" role="status"></span></div>
+          </div>
+        </details>
+      </div>
+      <p class="rt-note" id="rtCompteMsg" role="status"></p>
+      <details class="rt-pli" id="rtAdmin" hidden><summary>Les élèves (administrateur) <span class="rt-note" id="rtAdminCompte"></span></summary><div id="rtAdminCorps"></div></details>
+    </div>
     <div class="rt-conseil" id="rtConseil"></div>
     <p class="rt-theorie-lien" id="rtTheorieLien" hidden></p>
     <div class="rt-tuiles" id="rtTuiles" hidden></div>
@@ -37,11 +69,14 @@
         <p><label for="rtIdeeTexte"><b>Une idée, un souci ?</b> Écris-le ici : ce sera lu à la prochaine mise à jour de l'application.</label></p>
         <textarea id="rtIdeeTexte" rows="3" maxlength="1000"></textarea>
         <div class="rt-actions"><button type="button" class="rt-btn" id="rtIdeeBtn">Envoyer</button><span class="rt-note" id="rtIdeeMsg" role="status"></span></div>
-        <p class="rt-note">Tes résultats sont gardés en ligne sous un code tiré au hasard, sans ton nom : <b class="rt-code" id="rtSuiviCode"></b>.
-        Pour retrouver les mêmes résultats sur un autre appareil, recopie ce code là-bas :</p>
+        <div id="rtSuiviCodeBloc">
+        <p class="rt-note">Sans compte, tes résultats sont gardés en ligne sous un code tiré au hasard, sans ton nom : <b class="rt-code" id="rtSuiviCode"></b>.
+        Pour retrouver les mêmes résultats sur un autre appareil, le plus simple est de créer un compte (en haut de « Mon suivi ») ; sinon, recopie ce code là-bas :</p>
         <div class="rt-vitesse"><input type="text" id="rtSuiviCodeSaisie" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="code d'un autre appareil" aria-label="Code de suivi d'un autre appareil">
           <button type="button" class="rt-btn rt-petit" id="rtSuiviCodeBtn">Utiliser ce code</button></div>
         <p class="rt-note" id="rtSuiviCodeMsg" role="status"></p>
+        </div>
+        <p class="rt-note" id="rtSuiviAvecCompte" hidden>Tes résultats sont gardés en ligne dans ton compte : connecte-toi avec le même nom sur un autre appareil pour les y retrouver.</p>
         <p class="rt-note" id="rtSuiviEnvoi"></p>
       </div>
       <p class="rt-note" id="rtSuiviHorsLigne">Sur cette page, tes résultats restent sur cet appareil, dans ce navigateur.</p>
@@ -112,8 +147,13 @@
           <button type="button" class="rt-btn rt-petit" id="rtInstrumentEssai" aria-label="Écouter ce son" title="Écouter ce son">🔊</button>
         </div>
       </div>
+      <div class="rt-groupe">
+        <span class="rt-lib">Son des notes</span>
+        <label class="rt-coche"><input type="checkbox" id="rtSonNotes"> 🎵 Entendre chaque note de la partition</label>
+      </div>
     </div>
     <p class="rt-note" id="rtModeMsg"></p>
+    <p id="rtModeGammeBloc" hidden><button type="button" class="rt-btn rt-petit" id="rtModeGamme">🎼 Faire « Rythme + notes » sur une gamme</button></p>
 
     <div class="rt-ligne">
       <div class="rt-groupe">
@@ -150,6 +190,11 @@
       <button type="button" class="rt-btn rt-petit" id="rtAvisCalibBtn">Régler l'appareil (10 secondes)</button></p>
 
     <div class="rt-tableau" id="rtTableau">
+      <div class="rt-commandes" id="rtCommandes" role="group" aria-label="Pendant l'exercice">
+        <button type="button" class="rt-btn rt-petit" id="rtJeuPause">⏸ Pause</button>
+        <button type="button" class="rt-btn rt-petit" id="rtJeuRecommencer">↺ Recommencer</button>
+        <button type="button" class="rt-btn rt-petit" id="rtJeuArreter">■ Arrêter</button>
+      </div>
       <div class="rt-temps" id="rtTemps" aria-hidden="true"></div>
       <div class="rt-retour-bloc">
         <p class="rt-retour" id="rtRetour" role="status" aria-live="polite">Règle la vitesse, puis « Commencer ».</p>
@@ -258,7 +303,8 @@
         vert si elle est frappée au bon moment, rouge sinon ; il y reste jusqu'à ta frappe suivante. Les couleurs de toutes les notes arrivent à la fin.
         Coché : une barre avance sur la partition et chaque note se colore tout de suite (plus facile, mais on suit la barre au lieu de lire).</p>
         <label><input type="checkbox" id="rtAnneau"> <b>Anneau bleu qui suit le rythme</b></label>
-        <p class="rt-note">Il passe sous chaque note au moment où il faut la jouer. Décoche-le pour t'exercer à lire sans aide.</p>
+        <p class="rt-note">Il passe sous chaque note au moment où il faut la jouer. Sous un silence, et sous la suite d'une note liée, il devient
+        <b>gris</b> : là, on ne frappe pas. Décoche-le pour t'exercer à lire sans aide.</p>
       </div>
     </div>
   </details>
@@ -347,12 +393,15 @@
       <ul>
         <li>Chaque frappe : l'écart en millisecondes avec l'heure prévue, en avance ou en retard. Trois tolérances : Facile, Normal, Strict.
         Quand les notes sont très rapprochées, la tolérance se resserre toute seule.</li>
-        <li>Les notes oubliées, les frappes en trop, les silences respectés.</li>
+        <li>Les notes oubliées, les frappes en trop, les silences respectés. Une frappe trop loin de sa note, mais clairement pour elle, compte
+        une seule fois : « trop tôt » ou « trop tard », point rouge sous cette note.</li>
         <li>Pendant le jeu, un point sous la note te répond à chaque frappe : <b>vert</b> = frappée au bon moment, <b>rouge</b> = sinon
         (trop tôt, trop tard, mauvaise note, note oubliée, ou frappe qui ne tombe sur aucune note). Une <b>note liée</b> ne se refrappe pas : elle continue. Le point reste sous sa note en attendant
         la suivante : à ta frappe suivante, il quitte l'ancienne note et vient sous la nouvelle, vert ou rouge. Une note oubliée reçoit
-        un point rouge dès qu'il est trop tard pour la frapper. L'<b>anneau bleu</b> passe sous chaque note à son heure ;
-        il se décoche dans les réglages. Pendant « Écouter », un point bleu montre la note que l'application joue.</li>
+        un point rouge dès qu'il est trop tard pour la frapper. L'<b>anneau bleu</b> passe sous chaque note à son heure, et devient <b>gris</b> sous un silence
+        ou sous la suite d'une note liée (on ne frappe pas) ; il se décoche dans les réglages. Pendant « Écouter », un point bleu montre la note que l'application joue.</li>
+        <li><b>Son des notes</b> (case « Entendre chaque note de la partition ») : pendant le jeu, l'application fait entendre chaque note écrite, à son heure,
+        en plus du son de ta frappe. Décoche-la pour jouer sans modèle.</li>
         <li>En mode « Rythme + notes » : le nom de la note, le dièse ou le bémol, et la durée tenue, chacun à part.</li>
       </ul>
       <h3>Sur un téléphone</h3>
@@ -366,9 +415,12 @@
         <li>Si quelque chose cloche encore, la ligne « Diagnostic du son », en bas de « Réglages », dit ce que ton appareil annonce.</li>
       </ul>
       <h3>Raccourcis</h3>
-      <ul><li><b>Entrée</b> : commencer. <b>Échap</b> : pause. La vitesse peut être changée pendant l'exercice.</li></ul>
+      <ul><li><b>Entrée</b> : commencer. <b>Échap</b> : pause. Pendant l'exercice, les boutons « Pause », « Recommencer » et « Arrêter » restent en haut de l'écran.
+      Sur un écran tactile, en mode « Rythme », tu peux frapper n'importe où sur la partition, pas seulement sur le grand bouton.
+      La vitesse peut être changée pendant l'exercice.</li></ul>
       <h3>Tes partitions et tes scores</h3>
-      <ul><li>Tout reste sur cet appareil, dans ce navigateur : rien n'est envoyé sur Internet. Une partition ouverte est gardée pour la prochaine visite si elle n'est pas trop grosse ;
+      <ul><li>Tes partitions restent sur cet appareil, dans ce navigateur. Tes scores aussi ; là où l'application garde les résultats en ligne, ils sont envoyés
+      sous un code tiré au hasard, ou sous ton compte si tu en as créé un (« Mon suivi »). Une partition ouverte est gardée pour la prochaine visite si elle n'est pas trop grosse ;
       « Supprimer » l'enlève. Formats acceptés : MusicXML (.musicxml, .xml) et MusicXML compressé (.mxl).</li></ul>
       <h3>Limites connues</h3>
       <ul>
@@ -384,19 +436,19 @@
 </main>
 
 <script src="../saxophone/lib/opensheetmusicdisplay.min.js"></script>
-<script src="donnees/pozzoli.js?v=20261229d"></script>
-<script src="donnees/gammes.js?v=20261229d"></script>
-<script src="donnees/theorie.js?v=20261229d"></script>
-<script src="donnees/journal.js?v=20261229d"></script>
-<script src="js/rt-xml.js?v=20261229d"></script>
-<script src="js/rt-modele.js?v=20261229d"></script>
-<script src="js/rt-moteur.js?v=20261229d"></script>
-<script src="js/rt-entrees.js?v=20261229d"></script>
-<script src="js/rt-score.js?v=20261229d"></script>
-<script src="js/rt-partition.js?v=20261229d"></script>
-<script src="js/rt-exercices.js?v=20261229d"></script>
-<script src="js/rt-suivi.js?v=20261229d"></script>
-<script src="js/rt-voix.js?v=20261229d"></script>
-<script src="js/rt-app.js?v=20261229d"></script>
+<script src="donnees/pozzoli.js?v=20261230a"></script>
+<script src="donnees/gammes.js?v=20261230a"></script>
+<script src="donnees/theorie.js?v=20261230a"></script>
+<script src="donnees/journal.js?v=20261230a"></script>
+<script src="js/rt-xml.js?v=20261230a"></script>
+<script src="js/rt-modele.js?v=20261230a"></script>
+<script src="js/rt-moteur.js?v=20261230a"></script>
+<script src="js/rt-entrees.js?v=20261230a"></script>
+<script src="js/rt-score.js?v=20261230a"></script>
+<script src="js/rt-partition.js?v=20261230a"></script>
+<script src="js/rt-exercices.js?v=20261230a"></script>
+<script src="js/rt-suivi.js?v=20261230a"></script>
+<script src="js/rt-voix.js?v=20261230a"></script>
+<script src="js/rt-app.js?v=20261230a"></script>
 </body>
 </html>

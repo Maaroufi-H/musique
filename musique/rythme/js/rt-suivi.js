@@ -3,7 +3,8 @@
    Chaque essai terminé devient une petite fiche (date, exercice, score, vitesse,
    écarts…). Les fiches sont gardées sur l'appareil (localStorage) et, quand la
    page est servie avec une petite base en ligne (Cloudflare : balise
-   <meta name="rt-api">), envoyées aussi là-bas sous un code tiré au hasard.
+   <meta name="rt-api">), envoyées aussi là-bas sous un code tiré au hasard, ou dans le compte de l'élève
+   (nom d'utilisateur et mot de passe, 30/12/2026) : chacun suit alors son parcours.
    À partir de ces fiches : tuiles, courbes, conseil du jour, fiches de théorie
    découvertes au fil des exercices.
    Partie 1 : calculs, sans navigateur (essais : tests/t_suivi.js).
@@ -12,7 +13,7 @@
 (function (root) {
   "use strict";
   var RT = root.RT = root.RT || {};
-  var VERSION = "20261229d", MAX_LOCAL = 1500, REUSSI = 80, VITESSE_PLEINE = 95;
+  var VERSION = "20261230a", MAX_LOCAL = 1500, REUSSI = 80, VITESSE_PLEINE = 95;
   var ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
   // ------------------------------------------------------------------
@@ -40,6 +41,10 @@
   function nouvelleCle() { return hasard(20).map(function (b) { return ALPHABET.charAt(b % 32); }).join(""); }
   function cleValide(c) { return typeof c === "string" && /^[A-HJ-NP-Z2-9]{20}$/.test(c); }
   function cleLisible(c) { return cleValide(c) ? c.replace(/(.{5})(?=.)/g, "$1-") : ""; }
+  /** nom d'utilisateur : 3 à 24 signes, minuscules sans accent, chiffres, point, tiret (les majuscules tapées deviennent des minuscules) */
+  function nomPropre(n) { return String(n == null ? "" : n).trim().toLowerCase(); }
+  function nomValide(n) { return typeof n === "string" && /^[a-z0-9][a-z0-9._-]{2,23}$/.test(n); }
+  var MSG_NOM = "Nom d'utilisateur : 3 à 24 signes, lettres sans accent, chiffres, point ou tiret (pas d'espace).";
   /** ce que l'élève a tapé ou collé → code, ou "" */
   function cleSaisie(t) { var c = String(t || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); return cleValide(c) ? c : ""; }
 
@@ -242,17 +247,22 @@
   function cree(opts) {
     opts = opts || {};
     var S = opts.stockage || null, api = opts.api || "", va = opts.fetch || (root.fetch ? root.fetch.bind(root) : null);
-    var etat = { v: 1, cle: "", essais: [], aEnvoyer: [], apres: 0, lues: {}, votes: {} }, enCours = null, dernierEnvoi = { ok: null, quand: 0, erreur: "" }, ecoute = [];
+    var etat = { v: 1, cle: "", essais: [], aEnvoyer: [], apres: 0, lues: {}, votes: {}, compte: null }, enCours = null, dernierEnvoi = { ok: null, quand: 0, erreur: "" }, ecoute = [];
+    var avis = "";                                            // ce que l'écran doit dire du compte (session finie…)
+    /** remplit l'état à partir de ce qui est gardé (rt.suivi, ou le profil de l'appareil mis de côté pendant qu'un compte est ouvert) */
+    function remplit(o) {
+      etat.cle = cleValide(o.cle) ? o.cle : ""; etat.apres = +o.apres || 0;
+      etat.essais = (Array.isArray(o.essais) ? o.essais : []).map(nettoie).filter(Boolean);
+      var la = {}; etat.essais.forEach(function (e) { la[e.u] = 1; });
+      etat.aEnvoyer = (Array.isArray(o.aEnvoyer) ? o.aEnvoyer : []).filter(function (u) { return la[u]; });
+      etat.lues = o.lues && typeof o.lues === "object" ? o.lues : {}; etat.votes = o.votes && typeof o.votes === "object" ? o.votes : {};
+      var c = o.compte;
+      etat.compte = c && typeof c === "object" && nomValide(c.nom) && /^[0-9a-f]{64}$/.test(c.jeton) ? { nom: c.nom, jeton: c.jeton, admin: !!c.admin } : null;
+    }
     function charge() {
       try {
         var b = S && S.getItem("rt.suivi"), o = b ? JSON.parse(b) : null;
-        if (o && typeof o === "object") {
-          etat.cle = cleValide(o.cle) ? o.cle : ""; etat.apres = +o.apres || 0;
-          etat.essais = (Array.isArray(o.essais) ? o.essais : []).map(nettoie).filter(Boolean);
-          var la = {}; etat.essais.forEach(function (e) { la[e.u] = 1; });
-          etat.aEnvoyer = (Array.isArray(o.aEnvoyer) ? o.aEnvoyer : []).filter(function (u) { return la[u]; });
-          etat.lues = o.lues && typeof o.lues === "object" ? o.lues : {}; etat.votes = o.votes && typeof o.votes === "object" ? o.votes : {};
-        }
+        if (o && typeof o === "object") remplit(o);
       } catch (e) { /* données illisibles : on repart de zéro */ }
       if (!etat.cle) { etat.cle = nouvelleCle(); garde(); }
     }
@@ -281,12 +291,15 @@
       var lot = etat.aEnvoyer.slice(0, 40), parU = {};
       etat.essais.forEach(function (e) { parU[e.u] = e; });
       var corps = lot.map(function (u) { return parU[u]; }).filter(Boolean);
+      var pour = etat.cle;                                    // si l'élève change de compte pendant l'échange, la réponse n'est plus pour lui
       var p = corps.length ? va(api + "/essais", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cle: etat.cle, essais: corps }) }).then(json)
                            : Promise.resolve(null);
       enCours = p.then(function () {
+        if (pour !== etat.cle) throw new Error("profil changé");
         etat.aEnvoyer = etat.aEnvoyer.filter(function (u) { return lot.indexOf(u) < 0; });
         return va(api + "/essais?cle=" + etat.cle + "&apres=" + etat.apres, { cache: "no-store" }).then(json);
       }).then(function (o) {
+        if (pour !== etat.cle) throw new Error("profil changé");
         var la = {}, neufs = 0;
         etat.essais.forEach(function (e) { la[e.u] = 1; });
         (o.essais || []).forEach(function (e) { e = nettoie(e); if (e && !la[e.u]) { etat.essais.push(e); la[e.u] = 1; neufs++; } });
@@ -297,15 +310,17 @@
         if (etat.aEnvoyer.length || o.reste) return synchronise();          // il en reste à envoyer ou à lire
         return true;
       }).catch(function (e) {
+        enCours = null;
+        if (pour !== etat.cle) return synchronise();          // l'échange concernait l'ancien profil : on recommence pour le nouveau
         dernierEnvoi = { ok: false, quand: Date.now(), erreur: String(e && e.message ? e.message : e).slice(0, 120) };
-        enCours = null; previent();
+        previent();
         return false;
       });
       return enCours;
     }
     /** prendre le code d'un autre appareil : les essais de celui-ci partent sous ce code, ceux de l'autre arrivent */
     function regleCle(c) {
-      c = cleSaisie(c); if (!c) return false;
+      c = cleSaisie(c); if (!c || etat.compte) return false;  // avec un compte, c'est lui qui porte le code
       if (c !== etat.cle) { etat.cle = c; etat.apres = 0; etat.aEnvoyer = etat.essais.map(function (e) { return e.u; }); garde(); previent(); synchronise(); }
       return true;
     }
@@ -316,18 +331,137 @@
       return va(api + "/messages", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cle: etat.cle, texte: texte }) }).then(json)
         .then(function () { return true; }, function () { return false; });
     }
+    // ---------------------------------------------------------- comptes (nom d'utilisateur + mot de passe)
+    /**
+     * Le mot de passe ne quitte jamais l'appareil : la page en tire une « preuve » (PBKDF2-SHA256, 150 000 tours, sel = le nom)
+     * et n'envoie que cette preuve. opts.derive : la même chose, pour les essais sans navigateur.
+     */
+    var derive = opts.derive || function (nom, mdp) {
+      var c = root.crypto, E = root.TextEncoder;
+      if (!c || !c.subtle || !E) return Promise.reject(new Error("navigateur"));
+      var enc = new E();
+      return c.subtle.importKey("raw", enc.encode(mdp), "PBKDF2", false, ["deriveBits"])
+        .then(function (k) { return c.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode("marof-rythme:" + nom), iterations: 150000 }, k, 256); })
+        .then(function (b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return (x < 16 ? "0" : "") + x.toString(16); }).join(""); });
+    };
+    function appel(chemin, corps, avecJeton) {
+      if (!api || !va) return Promise.reject(new Error("hors ligne"));
+      var o = { method: corps ? "POST" : "GET", headers: {}, cache: "no-store" };
+      if (corps) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(corps); }
+      if (avecJeton && etat.compte) o.headers.Authorization = "Bearer " + etat.compte.jeton;
+      return va(api + chemin, o).then(function (r) {
+        return r.json().then(function (j) { return { ok: r.ok, statut: r.status, o: j || {} }; }, function () { return { ok: false, statut: r.status, o: {} }; });
+      });
+    }
+    /** la phrase à montrer à l'élève pour une réponse du serveur qui n'est pas un succès */
+    function phrase(r) {
+      var c = r && r.o && r.o.code;
+      if (c === "pris") return "Ce nom est déjà pris : choisis-en un autre (ou connecte-toi, si c'est le tien).";
+      if (c === "reserve") return "Ce nom est réservé : choisis-en un autre.";
+      if (c === "nom") return MSG_NOM;
+      if (c === "ferme") return "Les inscriptions sont fermées pour le moment.";
+      if (c === "session") return "Ta session est finie : reconnecte-toi.";
+      if (r && r.statut === 401) return "Nom ou mot de passe incorrect.";
+      if (r && r.statut === 403) return "Réservé à l'administrateur.";
+      if (r && r.statut === 429) return "Trop d'essais aujourd'hui : réessaie demain.";
+      return "Le serveur n'a pas répondu comme prévu. Réessaie plus tard.";
+    }
+    function panne(e) { return { ok: false, message: e && e.message === "navigateur" ? "Ce navigateur ne sait pas protéger un mot de passe : essaie avec un navigateur à jour." : "Pas de réponse : vérifie Internet, puis réessaie." }; }
+    function controle(nom, mdp) {
+      if (!api || !va) return "Les comptes marchent seulement sur la version en ligne.";
+      if (!nomValide(nom)) return MSG_NOM;
+      if (typeof mdp !== "string" || mdp.length < 6 || mdp.length > 72) return "Mot de passe : 6 signes au moins (72 au plus).";
+      return "";
+    }
+    /** ouvre le profil du compte que le serveur vient de rendre : { nom, cle, admin, jeton } */
+    function prend(r) {
+      var c = { nom: r.nom, jeton: r.jeton, admin: !!r.admin };
+      if (r.cle === etat.cle) etat.compte = c;                // l'appareil porte déjà le code de ce compte : ses essais sont les siens
+      else {
+        // les essais faits sans compte sur cet appareil sont mis de côté ; on les retrouve à la déconnexion
+        if (!etat.compte && S) { try { S.setItem("rt.suivi.appareil", JSON.stringify(etat)); } catch (e) { /* plus de place : tant pis */ } }
+        etat = { v: 1, cle: r.cle, essais: [], aEnvoyer: [], apres: 0, lues: etat.lues, votes: etat.votes, compte: c };
+      }
+      avis = ""; garde(); previent();
+      return synchronise().then(function () { return { ok: true, nom: c.nom, admin: c.admin }; });
+    }
+    /** revient au profil de l'appareil (celui d'avant la connexion, ou un profil neuf) */
+    function quitte(pourquoi) {
+      var o = null, lues = etat.lues, votes = etat.votes;
+      try { var b = S && S.getItem("rt.suivi.appareil"); o = b ? JSON.parse(b) : null; } catch (e) { o = null; }
+      etat = { v: 1, cle: "", essais: [], aEnvoyer: [], apres: 0, lues: lues, votes: votes, compte: null };
+      if (o && typeof o === "object" && cleValide(o.cle)) { remplit(o); etat.compte = null; etat.lues = lues; etat.votes = votes; }
+      if (!etat.cle) etat.cle = nouvelleCle();
+      try { if (S && S.removeItem) S.removeItem("rt.suivi.appareil"); } catch (e2) { /* rien à enlever */ }
+      avis = pourquoi || ""; garde(); previent(); synchronise();
+    }
+    function creeCompte(nom, mdp) {
+      nom = nomPropre(nom);
+      var m = controle(nom, mdp); if (m) return Promise.resolve({ ok: false, message: m });
+      if (etat.compte) return Promise.resolve({ ok: false, message: "Déconnecte-toi d'abord." });
+      return derive(nom, mdp).then(function (p) { return appel("/compte/creer", { nom: nom, preuve: p, cle: etat.cle }); })
+        .then(function (r) { return r.ok && r.o.jeton ? prend(r.o) : { ok: false, message: phrase(r) }; }, panne);
+    }
+    function entre(nom, mdp) {
+      nom = nomPropre(nom);
+      if (!api || !va) return Promise.resolve({ ok: false, message: controle(nom, mdp) });
+      if (!nomValide(nom) || typeof mdp !== "string" || !mdp) return Promise.resolve({ ok: false, message: "Nom ou mot de passe incorrect." });
+      if (etat.compte) return Promise.resolve({ ok: false, message: "Déconnecte-toi d'abord." });
+      return derive(nom, mdp).then(function (p) { return appel("/compte/entrer", { nom: nom, preuve: p }); })
+        .then(function (r) { return r.ok && r.o.jeton ? prend(r.o) : { ok: false, message: phrase(r) }; }, panne);
+    }
+    /** se déconnecter : d'abord envoyer ce qui attend (sinon ces essais seraient perdus), puis fermer la session */
+    function sort() {
+      if (!etat.compte) return Promise.resolve({ ok: true });
+      return synchronise().then(function () {
+        if (etat.aEnvoyer.length) return { ok: false, message: etat.aEnvoyer.length + " résultat(s) ne sont pas encore envoyés : reconnecte Internet avant de te déconnecter, sinon ils seraient perdus." };
+        return appel("/compte/sortir", {}, true).then(function () {}, function () {}).then(function () { quitte(""); return { ok: true }; });
+      });
+    }
+    /** à l'ouverture de la page : la session tient-elle encore ? (finie ou mot de passe changé ailleurs → retour au profil de l'appareil) */
+    function verifie() {
+      if (!etat.compte || !api || !va) return Promise.resolve(null);
+      var jeton = etat.compte.jeton;
+      return appel("/compte/moi", null, true).then(function (r) {
+        if (!etat.compte || etat.compte.jeton !== jeton) return null;
+        if (r.ok) { if (etat.compte.admin !== !!r.o.admin) { etat.compte.admin = !!r.o.admin; garde(); previent(); } return true; }
+        if (r.statut !== 401) return null;
+        return synchronise().then(function () { quitte("Ta session est finie : reconnecte-toi pour retrouver ton parcours."); return false; });
+      }, function () { return null; });
+    }
+    function changeMdp(ancien, nouveau) {
+      if (!etat.compte) return Promise.resolve({ ok: false, message: "Connecte-toi d'abord." });
+      var nom = etat.compte.nom, m = controle(nom, nouveau); if (m) return Promise.resolve({ ok: false, message: m });
+      return Promise.all([derive(nom, String(ancien || "")), derive(nom, nouveau)])
+        .then(function (p) { return appel("/compte/mdp", { ancienne: p[0], nouvelle: p[1] }, true); })
+        .then(function (r) { return r.ok ? { ok: true } : { ok: false, message: r.statut === 401 && !(r.o && r.o.code) ? "L'ancien mot de passe n'est pas le bon." : phrase(r) }; }, panne);
+    }
+    // l'administrateur : les élèves, leurs essais, un nouveau mot de passe pour qui a oublié le sien
+    function eleves() { return appel("/admin/eleves", null, true).then(function (r) { return r.ok ? { ok: true, eleves: r.o.eleves || [], appareils: r.o.appareils || [] } : { ok: false, message: phrase(r) }; }, panne); }
+    function essaisDe(ref) {
+      var q = ref && ref.compte ? "compte=" + encodeURIComponent(ref.compte) : "appareil=" + encodeURIComponent(ref && ref.appareil || "");
+      return appel("/admin/essais?" + q, null, true).then(function (r) { return r.ok ? { ok: true, essais: (r.o.essais || []).map(nettoie).filter(Boolean) } : { ok: false, message: phrase(r) }; }, panne);
+    }
+    function donneMdp(nom, mdp) {
+      nom = nomPropre(nom);
+      var m = controle(nom, mdp); if (m) return Promise.resolve({ ok: false, message: m });
+      return derive(nom, mdp).then(function (p) { return appel("/admin/mdp", { nom: nom, preuve: p }, true); })
+        .then(function (r) { return r.ok ? { ok: true } : { ok: false, message: phrase(r) }; }, panne);
+    }
     function marqueLue(id) { if (!etat.lues[id]) { etat.lues[id] = 1; garde(); } }
     function vote(id) { if (etat.votes[id]) return Promise.resolve(false); etat.votes[id] = 1; garde(); return message("vote : " + id); }
     charge();
     return { essais: function () { return etat.essais.slice(); }, ajoute: ajoute, synchronise: synchronise, cle: function () { return etat.cle; }, regleCle: regleCle,
              enLigne: function () { return !!api; }, attente: function () { return etat.aEnvoyer.length; }, envoi: function () { return dernierEnvoi; },
              message: message, lues: function () { return etat.lues; }, marqueLue: marqueLue, votes: function () { return etat.votes; }, vote: vote,
-             surChangement: function (f) { ecoute.push(f); } };
+             surChangement: function (f) { ecoute.push(f); },
+             compte: function () { return etat.compte ? { nom: etat.compte.nom, admin: etat.compte.admin } : null; }, avis: function () { return avis; },
+             creeCompte: creeCompte, entre: entre, sort: sort, verifie: verifie, changeMdp: changeMdp, eleves: eleves, essaisDe: essaisDe, donneMdp: donneMdp };
   }
 
   RT.suivi = { VERSION: VERSION, REUSSI: REUSSI, jourDe: jourDe, joursEntre: joursEntre, nettoie: nettoie, essaiDe: essaiDe, parExercice: parExercice, parJour: parJour,
                serie: serie, resume: resume, conseil: conseil, theorie: theorie, courbes: courbes, nouvelleCle: nouvelleCle, cleValide: cleValide, cleLisible: cleLisible,
-               cleSaisie: cleSaisie, cree: cree };
+               cleSaisie: cleSaisie, cree: cree, nomPropre: nomPropre, nomValide: nomValide };
   if (typeof module !== "undefined" && module.exports) module.exports = RT.suivi;
 
   // ------------------------------------------------------------------
@@ -570,9 +704,11 @@
   // ---------------------------------------------------------------- données, idées, nouveautés
   function dessineDonnees() {
     var e = G.envoi(), n = G.essais().length, etat = $("rtSuiviEtat");
-    etat.textContent = !n ? "" : G.enLigne() ? (G.attente() ? "Résultats gardés sur cet appareil ; " + G.attente() + " en attente d'envoi." : "Résultats gardés sur cet appareil et en ligne.")
-                                             : "Résultats gardés sur cet appareil.";
+    var c = G.compte();
+    etat.textContent = !n ? "" : !G.enLigne() ? "Résultats gardés sur cet appareil."
+      : G.attente() ? "Résultats gardés sur cet appareil ; " + G.attente() + " en attente d'envoi." : c ? "Résultats gardés dans ton compte « " + c.nom + " »." : "Résultats gardés sur cet appareil et en ligne.";
     $("rtSuiviCode").textContent = G.enLigne() ? cleLisible(G.cle()) : "";
+    $("rtSuiviCodeBloc").hidden = !!c; $("rtSuiviAvecCompte").hidden = !c;
     $("rtSuiviEnLigne").hidden = !G.enLigne(); $("rtSuiviHorsLigne").hidden = G.enLigne();
     $("rtSuiviEnvoi").textContent = !G.enLigne() ? "" : e.ok === false ? "Dernier envoi impossible (" + e.erreur + ") : il sera refait tout seul." : e.ok ? "Dernier envoi réussi." : "";
   }
@@ -589,10 +725,105 @@
       C.appendChild(p);
     });
   }
+  // ---------------------------------------------------------------- compte, élèves (administrateur)
+  var compteVu = "";                                          // le dernier état montré : on ne refait le panneau des élèves que s'il change
+  function dessineCompte() {
+    var c = G.compte(), cle = !G.enLigne() ? "-" : c ? c.nom + (c.admin ? "*" : "") : "";
+    $("rtCompte").hidden = !G.enLigne();
+    if (G.avis()) $("rtCompteMsg").textContent = G.avis();
+    if (cle === compteVu) return;
+    compteVu = cle;
+    $("rtCompteDehors").hidden = !!c; $("rtCompteDedans").hidden = !c;
+    $("rtCompteQui").textContent = c ? c.nom : ""; $("rtCompteRole").textContent = c && c.admin ? "(administrateur)" : "";
+    $("rtAdmin").hidden = !(c && c.admin); $("rtAdmin").open = false; vide($("rtAdminCorps")); $("rtAdminCompte").textContent = "";
+    $("rtCompteMdp").open = false; $("rtCompteMdpMsg").textContent = "";
+  }
+  function heureCourte(iso) {
+    var d = new Date(iso); if (isNaN(d)) return "";
+    return z(d.getDate()) + "/" + z(d.getMonth() + 1) + " " + z(d.getHours()) + ":" + z(d.getMinutes());
+  }
+  function ligne(cellules, entete) { return el("tr", null, cellules.map(function (c) { return el(entete ? "th" : "td", null, c); })); }
+  /** la fiche d'un élève : ses chiffres, puis ses derniers essais */
+  function ficheEleve(titre, essais, nomCompte) {
+    var R = resume(essais, catalogue), E = tries(essais).reverse(), F = el("div", { class: "rt-eleve-fiche" });
+    F.appendChild(el("h4", null, titre));
+    F.appendChild(el("p", null, !E.length ? "Aucun essai pour le moment."
+      : E.length + " essai" + (E.length > 1 ? "s" : "") + " · dernier " + quandTxt(R.depuis) + " · " + R.reussis + " exercice" + (R.reussis > 1 ? "s" : "") + " réussi" + (R.reussis > 1 ? "s" : "") +
+        (R.total ? " sur " + R.total : "") + " · " + R.semaine + " essai" + (R.semaine > 1 ? "s" : "") + " cette semaine" + (R.ecart != null ? " · écart moyen " + R.ecart + " ms" : "")));
+    if (E.length) {
+      var t = el("table", { class: "rt-eleves" }, [ligne(["Date", "Exercice", "Mode", "Score", "Vitesse", "Ratées / oubliées / en trop"], true)]);
+      E.slice(0, 40).forEach(function (e) {
+        t.appendChild(ligne([heureCourte(e.d), nomDe(e.x) || e.ti || (e.t === "livre" && e.n != null ? "n° " + e.n : "une partition"), e.m === 2 ? "Rythme + notes" : "Rythme",
+                             e.s + (e.c ? "" : " (partiel)"), e.bpm + (e.pct && e.pct !== 100 ? " (" + e.pct + " %)" : ""), e.ra + " / " + e.ou + " / " + e.tr]));
+      });
+      F.appendChild(el("div", { class: "rt-eleves-cadre" }, t));
+      if (E.length > 40) F.appendChild(el("p", { class: "rt-note" }, "Les 40 derniers essais sur " + E.length + "."));
+    }
+    if (nomCompte) {                                          // l'élève a oublié son mot de passe : l'administrateur lui en donne un nouveau
+      var champ = el("input", { type: "text", maxlength: "72", autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "nouveau mot de passe", "aria-label": "Nouveau mot de passe pour " + nomCompte });
+      var b = el("button", { type: "button", class: "rt-btn rt-petit" }, "Donner ce mot de passe"), m = el("span", { class: "rt-note", role: "status" });
+      b.addEventListener("click", function () {
+        m.textContent = "…";
+        G.donneMdp(nomCompte, champ.value).then(function (r) { m.textContent = r.ok ? "Fait : donne-lui ce mot de passe ; ses appareils devront se reconnecter." : r.message; if (r.ok) champ.value = ""; });
+      });
+      F.appendChild(el("details", { class: "rt-pli" }, [el("summary", null, "Il a oublié son mot de passe"), el("div", { class: "rt-vitesse" }, [champ, b]), m]));
+    }
+    return F;
+  }
+  function dessineEleves() {
+    var C = $("rtAdminCorps"); vide(C); C.appendChild(el("p", { class: "rt-note" }, "Chargement…"));
+    G.eleves().then(function (r) {
+      vide(C);
+      if (!r.ok) { C.appendChild(el("p", { class: "rt-note" }, r.message)); return; }
+      var fiche = el("div"), t = el("table", { class: "rt-eleves" }, [ligne(["Élève", "Essais", "Dernier essai", "Score moyen", "Exercices", ""], true)]);
+      function rangee(nom, x, ref, nomCompte) {
+        var b = el("button", { type: "button", class: "rt-btn rt-petit" }, "Voir");
+        b.addEventListener("click", function () {
+          vide(fiche); fiche.appendChild(el("p", { class: "rt-note" }, "Chargement…"));
+          G.essaisDe(ref).then(function (q) { vide(fiche); fiche.appendChild(q.ok ? ficheEleve(nom, q.essais, nomCompte) : el("p", { class: "rt-note" }, q.message)); if (fiche.scrollIntoView) fiche.scrollIntoView({ block: "nearest" }); });
+        });
+        t.appendChild(ligne([nom, String(x.essais || 0), x.dernier ? heureCourte(x.dernier) : "—", x.moyenne == null ? "—" : String(Math.round(x.moyenne)), String(x.exos || 0), b]));
+      }
+      var moi = G.compte() ? G.compte().nom : "";
+      r.eleves.forEach(function (x) { rangee(x.nom + (x.nom === moi ? " (toi)" : ""), x, { compte: x.id }, x.nom === moi ? "" : x.nom); });
+      r.appareils.forEach(function (x, k) { rangee("sans compte n° " + (k + 1) + (x.entrees ? " (" + x.entrees + ")" : ""), x, { appareil: x.ref }, ""); });
+      $("rtAdminCompte").textContent = r.eleves.length + " compte" + (r.eleves.length > 1 ? "s" : "") + (r.appareils.length ? ", " + r.appareils.length + " appareil" + (r.appareils.length > 1 ? "s" : "") + " sans compte" : "");
+      C.appendChild(el("div", { class: "rt-eleves-cadre" }, t)); C.appendChild(fiche);
+      if (!r.eleves.length && !r.appareils.length) C.appendChild(el("p", { class: "rt-note" }, "Personne pour le moment."));
+    });
+  }
+  function brancheCompte() {
+    var msg = $("rtCompteMsg"), nom = $("rtCompteNom"), mdp = $("rtCompteMdp1");
+    function fait(r, bravo) { msg.textContent = r.ok ? bravo(r) : r.message; if (r.ok) { mdp.value = ""; nom.value = ""; } $("rtCompteEntrer").disabled = $("rtCompteCreer").disabled = false; }
+    function lance(quoi, attente, bravo) {
+      msg.textContent = attente; $("rtCompteEntrer").disabled = $("rtCompteCreer").disabled = true;
+      quoi(nom.value, mdp.value).then(function (r) { fait(r, bravo); }, function () { fait({ ok: false, message: "Réessaie plus tard." }); });
+    }
+    $("rtCompteForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      lance(G.entre, "Connexion…", function (r) { return "Bonjour " + r.nom + " : voici ton parcours."; });
+    });
+    $("rtCompteCreer").addEventListener("click", function () {
+      lance(G.creeCompte, "Création du compte…", function (r) { return "Compte « " + r.nom + " » créé. Tes essais déjà faits sur cet appareil sont dedans. Note bien ton mot de passe."; });
+    });
+    $("rtCompteVoir").addEventListener("change", function () { mdp.type = this.checked ? "text" : "password"; });
+    $("rtCompteSortir").addEventListener("click", function () {
+      msg.textContent = "Déconnexion…";
+      G.sort().then(function (r) { msg.textContent = r.ok ? "Déconnecté. Cet appareil a retrouvé ses propres résultats." : r.message; });
+    });
+    $("rtCompteMdpBtn").addEventListener("click", function () {
+      var m = $("rtCompteMdpMsg"); m.textContent = "…";
+      G.changeMdp($("rtCompteMdpAncien").value, $("rtCompteMdpNeuf").value).then(function (r) {
+        m.textContent = r.ok ? "Mot de passe changé. Tes autres appareils devront se reconnecter." : r.message;
+        if (r.ok) { $("rtCompteMdpAncien").value = ""; $("rtCompteMdpNeuf").value = ""; }
+      });
+    });
+    $("rtAdmin").addEventListener("toggle", function () { if (this.open) dessineEleves(); });
+  }
   function dessine() {
     var E = G.essais();
     var c = dessineConseil(E);
-    dessineTuiles(E); dessineCourbes(E); dessineTheorie(E, c.exo); dessineDonnees();
+    dessineTuiles(E); dessineCourbes(E); dessineTheorie(E, c.exo); dessineDonnees(); dessineCompte();
   }
   function telecharge() {
     var texte = JSON.stringify({ application: "Rhythm Trainer", version: VERSION, exporte: new Date().toISOString(), essais: G.essais() }, null, 1);
@@ -622,8 +853,10 @@
       m.textContent = "Envoi…";
       G.message(t.value).then(function (ok) { m.textContent = ok ? "Bien reçu : ce sera lu à la prochaine mise à jour de l'application." : "L'envoi n'a pas marché. Réessaie plus tard."; if (ok) t.value = ""; });
     });
+    brancheCompte();
     dessine(); dessineJournal();
     G.synchronise();
+    G.verifie();
     RT.suivi.garde = G;
   }
   /** un essai vient de finir (rt-app.js) */

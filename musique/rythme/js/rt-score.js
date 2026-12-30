@@ -72,7 +72,7 @@
     var mode = cfg.mode === 2 ? 2 : 1;
     var res = notes.map(function (n) {
       return { i: n.i, mesure: n.mesure, etat: "attente", sFrappe: null, ecartMs: null, classe: null, sens: null, precision: 0,
-               seuils: null, hauteur: null, joue: null, tenueMs: null, attenduMs: null, duree: null };
+               seuils: null, hauteur: null, joue: null, tenueMs: null, attenduMs: null, duree: null, large: false };
     });
     var enTrop = [], frappes = {}, idSuivant = 1, base = 0, plancher = -Infinity;
 
@@ -82,6 +82,17 @@
       return ms(Math.min(a, b));
     }
     function seuilsDe(k) { return seuils(niveau, voisinMs(k)); }
+    /**
+     * ZONE LARGE d'une note (ms), d'un côté : une frappe hors de la fenêtre, mais nettement plus près de cette note que de toute autre,
+     * est SA frappe, ratée (« trop tôt », « trop tard »). Avant le 30/12/2026 elle comptait deux fois : « frappe en trop » ET « note
+     * oubliée », et le point rouge allait entre deux notes : une seule erreur de l'élève en faisait deux, puis tout paraissait décalé.
+     * Jamais plus loin que la moitié du chemin vers la note voisine de ce côté.
+     */
+    var GRAND = Math.max(2.2 * niveau.fenetre, 300);
+    function largeDe(k, avant) {
+      var g = avant ? (k > 0 ? notes[k].s - notes[k - 1].s : Infinity) : (k < N - 1 ? notes[k + 1].s - notes[k].s : Infinity);
+      return Math.min(0.5 * ms(g), GRAND);
+    }
     function avantSilence(k) { return k === N - 1 || notes[k + 1].s - (notes[k].s + notes[k].ds) > 1e-6; }
     function silenceA(s) {
       var S = cfg.silences || [];
@@ -102,19 +113,37 @@
 
     /** frappe : { s, nom, pc, etiquette } → jugement */
     function frappe(h) {
-      var id = idSuivant++, k, meilleur = -1, dMin = Infinity, d, se;
+      var id = idSuivant++, k, meilleur = -1, dMin = Infinity, d, se, large = -1, dLarge = Infinity, remplace = null;
       // une nouvelle frappe termine la note encore tenue (jeu lié, touches différentes)
       Object.keys(frappes).forEach(function (c) { if (!frappes[c].relachee && frappes[c].k >= 0) fermeFrappe(c, h.s); });
       // La frappe porte l'heure où elle a été FAITE. Si la page était occupée, elle nous arrive plus tard, parfois après que la note a
       // été déclarée oubliée : on regarde donc aussi en arrière, et une note « oubliée » trop vite redevient jouée.
       var k0 = base;
-      while (k0 > 0 && notes[k0 - 1].s >= plancher && ms(h.s - notes[k0 - 1].s) <= niveau.fenetre) k0--;
+      while (k0 > 0 && notes[k0 - 1].s >= plancher && ms(h.s - notes[k0 - 1].s) <= GRAND) k0--;
       for (k = k0; k < N; k++) {
         d = ms(h.s - notes[k].s);                           // > 0 : en retard ; < 0 : en avance
-        if (d < -niveau.fenetre - 1) break;
-        if (res[k].etat === "jouee") continue;
+        if (d < -GRAND - 1) break;
+        if (res[k].etat === "jouee" && !res[k].large) continue;      // (une note prise par une frappe lointaine peut encore recevoir SA vraie frappe)
         se = seuilsDe(k);
-        if (Math.abs(d) <= se.fenetre && Math.abs(d) < dMin) { dMin = Math.abs(d); meilleur = k; }
+        if (Math.abs(d) <= se.fenetre) { if (Math.abs(d) < dMin) { dMin = Math.abs(d); meilleur = k; } }
+        else if (res[k].etat !== "jouee" && Math.abs(d) <= largeDe(k, d < 0) && Math.abs(d) < dLarge) { dLarge = Math.abs(d); large = k; }
+      }
+      if (meilleur < 0 && large >= 0) {                     // hors de toute fenêtre, mais c'est clairement la frappe de cette note : ratée, une seule erreur
+        var nl = notes[large], rl = res[large];
+        d = ms(h.s - nl.s);
+        rl.etat = "jouee"; rl.sFrappe = h.s; rl.ecartMs = d; rl.seuils = seuilsDe(large); rl.large = true;
+        rl.classe = "rate"; rl.sens = d < 0 ? "avance" : "retard"; rl.precision = 0;
+        if (mode === 2) { rl.hauteur = jugeHauteur(nl, h, cfg.exigerAlterations !== false); rl.joue = h.etiquette || null; }
+        frappes[id] = { k: large, s: h.s, relachee: false };
+        return { type: "note", id: id, i: nl.i, k: large, ecartMs: d, classe: "rate", sens: rl.sens, precision: 0, large: true,
+                 hauteur: rl.hauteur, attendu: nl.etiquette || null, joue: rl.joue };
+      }
+      if (meilleur >= 0 && res[meilleur].etat === "jouee") {          // la vraie frappe arrive après une frappe lointaine : celle-là devient une frappe en trop
+        var vieux = res[meilleur];
+        remplace = { s: vieux.sFrappe, mesure: cfg.mesureDe ? cfg.mesureDe(vieux.sFrappe) : null, silence: silenceA(vieux.sFrappe), joue: vieux.joue || null };
+        enTrop.push(remplace);
+        Object.keys(frappes).forEach(function (c) { if (frappes[c].k === meilleur) frappes[c].k = -1; });
+        vieux.large = false; vieux.tenueMs = null; vieux.attenduMs = null; vieux.duree = null;
       }
       if (meilleur < 0) {
         var x = { s: h.s, mesure: cfg.mesureDe ? cfg.mesureDe(h.s) : null, silence: silenceA(h.s), joue: h.etiquette || null };
@@ -123,12 +152,12 @@
       }
       var n = notes[meilleur], r = res[meilleur];
       se = seuilsDe(meilleur); d = ms(h.s - n.s);
-      r.etat = "jouee"; r.sFrappe = h.s; r.ecartMs = d; r.seuils = se;
+      r.etat = "jouee"; r.sFrappe = h.s; r.ecartMs = d; r.seuils = se; r.large = false;
       r.classe = classe(d, se); r.sens = sens(d, se); r.precision = precision(d, se);
       if (mode === 2) { r.hauteur = jugeHauteur(n, h, cfg.exigerAlterations !== false); r.joue = h.etiquette || null; }
       frappes[id] = { k: meilleur, s: h.s, relachee: false };
       return { type: "note", id: id, i: n.i, k: meilleur, ecartMs: d, classe: r.classe, sens: r.sens, precision: r.precision,
-               hauteur: r.hauteur, attendu: n.etiquette || null, joue: r.joue };
+               hauteur: r.hauteur, attendu: n.etiquette || null, joue: r.joue, remplace: remplace };
     }
 
     /** relâchement de la touche de la frappe `id` */
@@ -167,7 +196,7 @@
         var r = res[k];
         if (notes[k].s >= lim) {
           r.etat = "attente"; r.sFrappe = null; r.ecartMs = null; r.classe = null; r.sens = null; r.precision = 0;
-          r.seuils = null; r.hauteur = null; r.joue = null; r.tenueMs = null; r.attenduMs = null; r.duree = null;
+          r.seuils = null; r.hauteur = null; r.joue = null; r.tenueMs = null; r.attenduMs = null; r.duree = null; r.large = false;
         } else if (notes[k].s + notes[k].ds > S + 1e-9) { r.duree = null; }      // note coupée par la pause : durée non jugée
       }
       for (k = enTrop.length - 1; k >= 0; k--) if (enTrop[k].s >= lim) enTrop.splice(k, 1);
@@ -200,7 +229,8 @@
       if (r.etat === "jouee") {
         o[r.classe === "parfait" ? "parfaits" : r.classe === "bon" ? "bons" : "rates"]++;
         if (r.sens === "avance") o.avance++; else if (r.sens === "retard") o.retard++;
-        somme += r.precision; sEc += r.ecartMs; sAbs += Math.abs(r.ecartMs); nEc++;
+        somme += r.precision;
+        if (!r.large) { sEc += r.ecartMs; sAbs += Math.abs(r.ecartMs); nEc++; }      // une frappe lointaine ne fausse pas l'écart moyen
         v = r.precision; if (r.classe === "rate") faute = true;
         if (mode === 2) {
           if (r.hauteur === "juste") o.notesJustes++;

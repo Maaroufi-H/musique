@@ -2,7 +2,7 @@
 
 Ce fichier est fait pour **la session qui gère l'application** (celle-ci ou une autre). Il dit ce que l'application
 garde, où, comment lire les résultats de l'élève, comment faire évoluer le parcours et comment publier.
-Il est tenu à jour à chaque changement important. Dernière mise à jour : 29/12/2026.
+Il est tenu à jour à chaque changement important. Dernière mise à jour : 30/12/2026.
 
 **Adresse à donner à l'élève pour s'exercer : https://marof-technologies.pages.dev/rythme/** (ses résultats y sont gardés en ligne).
 Depuis le 29/12/2026 c'est l'adresse commune du jeu Pizzica, des partitions et du rythme (demande de l'élève). L'ancienne,
@@ -82,9 +82,22 @@ hasard ; pour réunir téléphone et ordinateur, l'élève recopie le code de l'
 | `POST /api/essais` `{ cle, essais }` | garde 50 essais au plus par appel ; un essai déjà reçu est ignoré |
 | `GET /api/essais?cle=…&apres=N` | rend les essais de ce code après la rangée N (500 par lecture, `reste` dit s'il en reste) |
 | `POST /api/messages` `{ cle, texte }` | garde une idée ou un souci (1000 signes au plus) |
+| `POST /api/compte/creer` `{ nom, preuve, cle }` | crée un compte ; il reprend le code de l'appareil, donc ses essais |
+| `POST /api/compte/entrer` `{ nom, preuve }` | rend le code du compte et un jeton de session (180 jours) |
+| `POST /api/compte/sortir`, `GET /api/compte/moi`, `POST /api/compte/mdp` | avec le jeton : fermer la session, « qui suis-je ? », changer son mot de passe |
+| `GET /api/admin/eleves`, `GET /api/admin/essais?compte=N`, `POST /api/admin/mdp` | administrateur seulement : les élèves, les essais d'un élève, un nouveau mot de passe |
 
-Protection, dite franchement : pas de connexion, pas de mot de passe. On ne lit que les essais d'un code que l'on connaît ;
-aucune adresse ne rend tout. N'importe qui peut écrire sous un code inventé : des plafonds bornent les dégâts
+**Comptes (30/12/2026, demande de l'élève).** Chacun peut créer un compte, nom d'utilisateur et mot de passe, en haut de « Mon suivi » :
+il retrouve son parcours sur tous ses appareils. Ni adresse e-mail, ni vrai nom : le nom d'utilisateur est un pseudonyme.
+Le mot de passe ne quitte pas l'appareil (la page envoie une preuve calculée) ; la base ne garde qu'une empreinte.
+Un compte est une porte vers un code de suivi : les essais restent rangés par code, comme avant, et tout marche aussi sans compte.
+L'administrateur est le compte créé depuis l'appareil de l'élève-propriétaire (reconnu par l'empreinte de son code, écrite dans le serveur,
+jamais ici) ; la variable `ADMIN_NOMS` du projet Pages peut en désigner d'autres. Lui seul voit tous les élèves (panneau « Les élèves »).
+Mot de passe oublié : pas d'e-mail, donc l'administrateur en donne un nouveau depuis la fiche de l'élève.
+Plafonds : 25 comptes par jour, 2000 en tout, 30 mots de passe faux par compte et par jour.
+
+Protection sans compte, dite franchement : on ne lit que les essais d'un code que l'on connaît ;
+seul l'administrateur voit l'ensemble. N'importe qui peut écrire sous un code inventé : des plafonds bornent les dégâts
 (64 Ko et 50 essais par envoi, 6000 essais par code, 3000 essais par jour pour tout le monde, 150 000 en tout,
 60 messages par jour). Pour fermer l'écriture aux inconnus : variable `CODES_AUTORISES` du projet Pages
 (les codes acceptés, séparés par des virgules) ; c'est l'élève qui décide de la poser.
@@ -119,7 +132,17 @@ select exo, difficiles, count(*) fois from essais where difficiles <> '' group b
 
 -- idées, soucis et votes de l'élève
 select recu, texte from messages order by id desc limit 30;
+
+-- les comptes : qui s'entraîne, combien, quand (ne jamais afficher les colonnes preuve, sel, cle, ni la table sessions)
+select c.id, c.nom, c.admin, c.cree, count(e.id) essais, max(e.jour) dernier_jour, round(avg(e.score)) moyenne
+from comptes c left join essais e on e.cle = c.cle group by c.id order by dernier_jour desc;
+
+-- les essais d'un élève (mettre son numéro de compte à la place de 1)
+select e.jour, e.exo, e.mode, e.score, e.bpm, e.rates, e.oubliees, e.en_trop, e.version
+from essais e join comptes c on c.cle = e.cle where c.id = 1 order by e.id desc limit 30;
 ```
+Les requêtes plus haut portent sur tous les essais ; pour un seul élève, ajouter `join comptes c on c.cle = essais.cle` et `where c.id = …`.
+L'administrateur voit la même chose dans la page, sans passer par la console : « Mon suivi » → « Les élèves ».
 
 Sans la base en ligne (ou en plus) : l'élève peut envoyer le fichier du bouton « Télécharger mes résultats ».
 
@@ -153,14 +176,18 @@ reconnaissance de la voix pour dire le nom des notes, exercices préparatoires a
 ## 7. Essais avant toute publication
 
 ```
-node tests/lance.js                                   calculs (groupe « suivi » compris)
+node tests/lance.js                                   calculs (groupes « suivi » et « comptes » compris)
 python -u -X utf8 tests/navigateur.py <groupes>       navigateur sans fenêtre, un lot à la fois (machine à petite mémoire)
+python -u -X utf8 tests/outils/essai_comptes.py       les comptes dans la page, contre le serveur LOCAL seulement (voir plus bas)
 ```
-Lots : `chargement livre robot`, puis `pause solfege clavier calibrage`, puis `appareil telephone sombre`, puis `point`, puis `suivi`, puis `voix`
+Le groupe « comptes » fait tourner le vrai `cloudflare/_worker.js` sur une base SQLite en mémoire (Node 22.5 ou plus récent) : rien ne part en ligne.
+Lots : `chargement livre robot`, puis `pause solfege clavier calibrage`, puis `appareil telephone sombre`, puis `point lignes`, puis `erreurs jeu android`, puis `suivi`, puis `voix`
 (ce dernier lit une bande de voix de synthèse à la place du micro ; il lui faut le serveur local du site pour essayer l'écoute comme en ligne).
 
 Serveur des résultats, sur l'ordinateur et sans compte : voir `cloudflare/build.py` puis `wrangler pages dev cloudflare/dist --d1 DB`
 (commande complète dans le dépôt privé). Essayer chaque adresse avec `curl` ; arrêter le serveur à la fin.
+Pour les comptes : lancer ce serveur local avec `--binding ADMIN_NOMS=chef --port 8792`, puis `tests/outils/essai_comptes.py`
+(il crée ses propres comptes dans la base locale ; il refuse toute adresse qui n'est pas locale).
 
 ## 8. Publier
 
@@ -181,6 +208,9 @@ l'élève retrouve ses résultats en tapant son ancien code dans « Mon suivi »
 - **Droits du livre** : en ligne, seulement les 14 exercices « rythme seul » (n° 20 à 33). Les exercices complets ne partent que
   si l'élève le demande en toutes lettres (option `--livre-complet` des deux scripts de publication).
 - Aucune donnée personnelle dans ce dépôt ni dans la base ; aucun code de suivi écrit dans un fichier publié.
+- Comptes : jamais de compte d'essai en ligne, jamais de mot de passe tapé par la session ; c'est chaque personne qui crée le sien.
+  En ligne, on contrôle seulement les refus (mauvais nom → 401, liste des élèves sans jeton → 401), qui n'écrivent rien dans la base.
+  Ne jamais écrire dans ce fichier un nom de compte, ni l'empreinte qui désigne l'administrateur.
 - Dire à l'élève ce qui a été essayé et ce qui ne l'a pas été. Ne jamais présenter une estimation comme une certitude.
 - Lui écrire en français simple, sans jargon ; une question à la fois.
 
@@ -211,3 +241,11 @@ qui reste sur son appareil tant qu'il ne le donne pas, et l'étudier sur l'ordin
 
 - 29/12/2026 (nuit), version 20261229d : le recalage automatique n'est plus trompé par les erreurs ; deux lignes visibles sur téléphone même
   avec des notes agrandies ; page ancienne rechargée toute seule. Au prochain essai au doigt, vérifier d'abord la colonne `version`.
+
+- 30/12/2026, version 20261230a (six demandes de l'élève). Ses essais du jour, au doigt, version 20261229d : n° 20 à 60, score 62
+  (8 ratées, 7 oubliées, 14 frappes en trop, écart moyen 45 ms) ; n° 21 à 80, score 53 (4 ratées, 15 oubliées, 12 en trop). Pas de décalage
+  régulier : ce sont les erreurs comptées deux fois et les doigts posés à côté du bouton qui pesaient. Fait : commandes Pause / Recommencer /
+  Arrêter toujours à l'écran ; son de chaque note ; anneau gris sous les silences ; frappe loin de sa note comptée une fois ; partition
+  touchable et qui ne défile plus sous le doigt ; comptes (nom + mot de passe) et panneau « Les élèves » pour l'administrateur.
+  Au prochain essai au doigt : regarder `en_trop` et `oubliees` (elles doivent baisser nettement), et la table `comptes`.
+  « Rythme + notes » reste gris sur les n° 20 à 33 (une seule hauteur) : la mise en ligne des vrais exercices attend sa réponse.

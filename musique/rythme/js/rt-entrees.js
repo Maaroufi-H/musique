@@ -90,18 +90,21 @@
 
     /**
      * Un bouton (ou le grand pavé) à l'écran. note() → { nom, alter, pc, etiquette } ou null (mode rythme).
+     * o (facultatif) : { si(ev) → false : ce pavé ne prend pas cet appui ; sansAspect : le pavé ne change pas d'aspect quand on appuie
+     *   (la partition entière sert de pavé sur un écran tactile : y changer une classe ferait recalculer tout son dessin à chaque frappe) }
      * Rend une fonction qui retire les écouteurs.
      */
-    function pave(el, nom, note) {
+    function pave(el, nom, note, o) {
       var p = { el: el, nom: nom, doigts: {} };
+      o = o || {};
       function bas(ev) {
         if (ev.button != null && ev.button > 0) return;                   // clic droit, molette : non
-        if (!opts.actif()) return;
+        if (!opts.actif() || (o.si && !o.si(ev))) return;
         ev.preventDefault();
         if (p.doigts[ev.pointerId]) return;
         p.doigts[ev.pointerId] = true;
         try { el.setPointerCapture(ev.pointerId); } catch (e) { /* pointeur déjà parti */ }
-        el.classList.add("rt-enfonce");
+        if (!o.sansAspect) el.classList.add("rt-enfonce");
         opts.surAppui({ cle: "p:" + nom + ":" + ev.pointerId, t: H.deEvenement(ev.timeStamp), note: note ? note() : null, source: ev.pointerType === "touch" ? "doigt" : "souris" });
       }
       function haut(ev) {
