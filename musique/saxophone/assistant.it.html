@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assistente sassofono</title>
+<style>
+  :root { --fond:#faf7f2; --texte:#222; --carte:#fff; --accent:#e8590c; --ok:#2f9e44; --bord:#ddd; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Segoe UI", sans-serif; background:var(--fond); color:var(--texte); }
+  header { position:sticky; top:0; z-index:10; background:var(--carte); border-bottom:1px solid var(--bord);
+           display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:10px 16px; }
+  header h1 { font-size:18px; margin:0 12px 0 0; }
+  button, select, label.fichier { font-size:15px; padding:8px 14px; border-radius:8px; border:1px solid var(--bord);
+           background:#fff; cursor:pointer; }
+  button.principal { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.actif { background:var(--ok); color:#fff; border-color:var(--ok); }
+  input[type=file] { display:none; }
+  .tempo { display:flex; align-items:center; gap:6px; } button.pm { padding:4px 12px; font-size:18px; font-weight:bold; }
+  main { display:grid; grid-template-columns: 1fr 260px; gap:16px; padding:16px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  #partition { background:#fff; border-radius:10px; border:1px solid var(--bord); padding:8px; min-height:300px; cursor:pointer; }
+  .depart path, .depart ellipse { fill:#1971c2 !important; stroke:#1971c2 !important; }
+  aside { position:sticky; top:76px; align-self:start; background:var(--carte); border:1px solid var(--bord);
+          border-radius:10px; padding:14px; text-align:center; }
+  #nomNote { font-size:56px; font-weight:700; margin:4px 0; color:var(--accent); }
+  #nomNote.juste { color:var(--ok); }
+  #infoNote { font-size:14px; color:#666; min-height:20px; }
+  #micro { font-size:14px; margin-top:8px; min-height:40px; }
+  #suivante { font-size:14px; color:#888; margin-top:6px; }
+  /* bouton « Doigtés » coupé : plus de dessin des touches ; la colonne ne revient que si le micro a quelque chose à dire */
+  body.sansDoigtes #doigte, body.sansDoigtes #suivante, body.sansDoigtes #tousDoigtes, body.sansDoigtes #evalDoigteBloc svg { display:none !important; }
+  body.sansDoigtes aside:has(#micro:empty) { display:none; } body.sansDoigtes main:has(#micro:empty) { grid-template-columns:minmax(0,1fr); }
+  svg.doigte circle, svg.doigte rect { stroke:#333; stroke-width:2; }
+  #tousDoigtes { padding:0 16px 32px; } #tousDoigtes h2 { font-size:18px; margin:8px 0 4px; } #tousDoigtes .aide { margin:0 0 12px; opacity:.75; font-size:14px; }
+  #grilleDoigtes { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+  .carteD { background:var(--carte); border:1px solid var(--bord); border-radius:10px; padding:8px; text-align:center; cursor:pointer; }
+  .carteD b { font-size:20px; color:var(--accent); } .carteD svg { width:120px; height:auto; display:block; margin:4px auto; }
+  .carteD small { display:block; font-size:12px; opacity:.8; min-height:2.4em; }
+  .plein { fill:#222; } .vide { fill:#fff; } .cle { fill:#fff; stroke:#888; stroke-width:1.2; } .cle.on { fill:#e8590c; stroke:#e8590c; } .txton { fill:#fff; font-weight:bold; }
+  /* note qui clignote */
+  @keyframes clignote { 0%,100% { fill:#e8590c; stroke:#e8590c; } 50% { fill:#ffd8a8; stroke:#ffd8a8; } }
+  .clignote path, .clignote ellipse { animation: clignote .45s infinite; }
+  .reussie path, .reussie ellipse { fill:#2f9e44 !important; stroke:#2f9e44 !important; }
+  #partition { position:relative; user-select:none; }
+  .mesBoite { position:absolute; pointer-events:none; border-radius:6px; z-index:2; }
+  .mesSurvol { background:rgba(77,171,247,.13); outline:1px solid rgba(77,171,247,.55); }
+  .mesSel { background:rgba(77,171,247,.22); outline:2px solid #339af0; }
+  .ok path, .ok ellipse { fill:#2f9e44 !important; stroke:#2f9e44 !important; }
+  .ko path, .ko ellipse { fill:#e03131 !important; stroke:#e03131 !important; }
+  .rien path, .rien ellipse { fill:#f08c00 !important; stroke:#f08c00 !important; }
+  #fondBloc select, #sections select { font-size:14px; padding:4px; }
+  #sections { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; max-width:100%; } #sections label { display:inline-flex; flex-wrap:wrap; gap:4px; align-items:center; } #sections select { min-height:36px; max-width:100%; }
+  #autresBloc { flex-basis:100%; display:flex; gap:8px; align-items:center; flex-wrap:wrap; background:#fff4e6; border:1px solid #ffc078; border-radius:12px; padding:8px 12px; font-size:15px; }
+  #autresBloc[hidden] { display:none; }
+  .bascule { position:relative; cursor:pointer; border:2px solid #adb5bd; border-radius:20px; padding:6px 14px; background:#f1f3f5; color:#868e96; text-decoration:line-through; user-select:none; }
+  .bascule input { position:absolute; opacity:0; width:1px; height:1px; }
+  .bascule:has(input:checked) { border-color:#e8590c; background:#e8590c; color:#fff; text-decoration:none; }
+  #metroBloc { display:inline-flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  #metroBloc .bascule, #metroBloc .bascule b { text-decoration:none; white-space:nowrap; }
+  #autresBloc .petit { color:#868e96; font-size:13px; }
+  #evalChoix { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); z-index:50; background:#fff; color:#212529; border:2px solid #2f9e44; border-radius:16px;
+    padding:12px 18px; box-shadow:0 6px 22px rgba(0,0,0,.3); font-size:16px; text-align:center; max-width:94vw; }
+  #evalChoix input { width:68px; font-size:17px; padding:6px; text-align:center; }
+  #evalChoix .ligne { display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap; margin-top:6px; }
+  #evalChoixMsg { font-size:14px; margin-top:6px; min-height:18px; color:#495057; } #evalChoixMsg.err { color:#c92a2a; font-weight:bold; }
+  #evalGo { font-size:17px; padding:9px 20px; border-radius:24px; background:#2f9e44; color:#fff; border:0; cursor:pointer; }
+  #evalGo:disabled { background:#adb5bd; cursor:not-allowed; }
+  #evalModal { position:fixed; inset:0; z-index:100; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; }
+  #evalModal[hidden] { display:none; }
+  #evalBoite { background:#fff; color:#222; width:min(1150px,95vw); max-height:92vh; overflow:auto; border-radius:14px; padding:18px 22px; box-shadow:0 12px 50px rgba(0,0,0,.45); }
+  #evalBoite h2 { margin:0 0 6px; font-size:20px; display:flex; justify-content:space-between; align-items:center; }
+  #evalPartition { position:relative; user-select:none; margin:26px 0 6px; }
+  .zoneNote { position:absolute; border-radius:6px; cursor:pointer; z-index:3; }
+  .zoneNote:hover { background:rgba(77,171,247,.15); }
+  .zoneNote.attendue { outline:2px dashed #f08c00; }
+  .zoneNote.joue { background:rgba(255,169,77,.35); }
+  .zoneNote .icone { position:absolute; left:50%; top:-24px; transform:translateX(-50%); font-size:19px; font-weight:700; line-height:1; }
+  .zoneNote.zok .icone { color:#2f9e44; } .zoneNote.zko .icone { color:#e03131; } .zoneNote.zta .icone { color:#f08c00; }
+  #evalOptions { display:flex; gap:14px; align-items:center; flex-wrap:wrap; background:#f1f3f5; border-radius:10px; padding:8px 12px; margin:6px 0; }
+  #evalOptions input[type=number] { width:62px; font-size:15px; padding:5px; }
+  #evalBat { width:16px; height:16px; border-radius:50%; background:#ced4da; display:inline-block; }
+  #evalBat.bat { background:#f08c00; } #evalBat.fort { background:#e03131; transform:scale(1.35); }
+  #evalMsg { min-height:26px; font-size:16px; margin:6px 0; }
+  #evalNote { font-size:17px; margin:8px 0; }
+  #evalNote .grand { font-size:34px; font-weight:800; color:#e8590c; }
+  #evalBoutons button { margin:4px 6px 4px 0; }
+  #evalBas { display:flex; gap:18px; align-items:flex-start; flex-wrap:wrap; }
+  #evalDoigteBloc { text-align:center; min-width:150px; }
+  #evalDoigteBloc svg { width:110px; height:210px; }
+  #message { padding:0 16px; color:#a61e4d; }
+  #barreJeu { display:none; }
+  /* téléphone : la grande barre défile avec la page ; Lire, métronome et accompagnement restent en bas de l'écran */
+  @media (max-width: 900px) {
+    header { position:static; } header > *, header .tempo, #fondBloc, #metroBloc { max-width:100%; min-width:0; } header .tempo, #fondBloc { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    main { padding:8px; grid-template-columns:minmax(0,1fr); } #partition { min-width:0; overflow-x:auto; padding:4px; } aside { position:static; }
+    body { padding-bottom:84px; } #evalChoix { bottom:84px; width:94vw; }
+    #barreJeu { display:flex; gap:6px; justify-content:center; align-items:center; position:fixed; left:0; right:0; bottom:0; z-index:40; background:#fff; border-top:1px solid var(--bord); padding:8px 6px calc(8px + env(safe-area-inset-bottom)); box-shadow:0 -3px 12px rgba(0,0,0,.12); }
+    #barreJeu button, #barreJeu .bascule { min-height:44px; display:inline-flex; align-items:center; gap:4px; font-size:13px; padding:6px 9px; white-space:nowrap; }
+    #barreJeu .etat { display:none; } #barreJeu .bascule:not(:has(input:checked)) { text-decoration:line-through; }
+  }
+</style>
+<link rel="stylesheet" href="../../assets/site.css">
+<style>.site-bar{position:static}</style>
+</head>
+<body>
+<header class="site-bar"><div class="in">
+  <a class="home" href="../../index.html">Il mio <span>sito</span></a>
+  <nav><a href="../index.html" aria-current="true">Musica</a></nav>
+  <span class="crumbs"> › <a href="../index.html">Musica</a> › <a href="index.it.html">Sassofono</a> › Assistente</span>
+</div></header>
+
+<header>
+  <h1>🎷 Assistente sax contralto (Mib)</h1>
+  <a class="langue" style="display:inline-block;padding:4px 12px;border:1px solid currentColor;border-radius:999px;font-size:14px;font-weight:600;text-decoration:none;vertical-align:middle;margin:0" hreflang="fr" lang="fr" href="assistant.html" onclick="this.href=this.href.split('?')[0]+location.search">Français</a>
+  <label class="fichier">📂 Apri uno spartito (.musicxml / .mxl)<input type="file" id="fichier" accept=".xml,.musicxml,.mxl"></label>
+  <button id="lire" class="principal">▶ Suona</button>
+  <span id="metroBloc"><label class="bascule" id="metroLab" title="Tocca per sentire o togliere il metronomo durante l'esecuzione (funziona anche mentre suona)"><input type="checkbox" id="metronome"> ⏱ Metronomo<span class="etat"> : <b id="metroEtat">spento</b></span></label>
+    <input type="range" id="metroVol" min="10" max="100" value="60" title="volume del metronomo" aria-label="volume del metronomo" style="width:80px">
+    <button id="metroBtn" title="Il metronomo da solo, senza suonare lo spartito">⏱ Solo metronomo</button></span>
+  <button id="reprise" title="Torna alla nota o alla battuta cliccata e risuona">⟲ Dalla selezione</button>
+  <button id="debut">⏮ Inizio</button>
+  <label title="Ripete senza fine le battute selezionate (clic = una battuta, Maiusc+clic = fino a quella battuta)"><input type="checkbox" id="boucle"> 🔁 ripeti</label>
+  <button id="evalBtn" title="1) clicca qui  2) scegli la battuta o le battute  3) si apre una finestra: suoni, ogni nota riceve ✔ o ✘, poi hai il tuo voto su 20">🎯 Valuta come suono</button>
+  <button id="micBtn" title="L'assistente aspetta che tu suoni la nota giusta prima di passare alla successiva">🎤 Modalità microfono: io suono, lui aspetta</button>
+  <span class="tempo">Velocità <button id="tMoins" class="pm" title="-1 battito al minuto">−</button><input type="number" id="bpmVal" min="20" max="240" step="1" style="width:58px;font-size:15px;padding:6px"><button id="tPlus" class="pm" title="+1 battito al minuto">+</button> ♩/min
+    <input type="range" id="tempo" min="10" max="150" value="70"> <b id="tempoVal">70 %</b></span>
+  <label><input type="checkbox" id="son" checked> suono guida</label>
+  <label><input type="checkbox" id="metro" checked> conto iniziale</label>
+  <label class="bascule" title="Mostra o nasconde il disegno dei tasti del sassofono e l'elenco delle diteggiature in fondo alla pagina. La tua scelta resta memorizzata."><input type="checkbox" id="voirDoigtes" checked> 🖐 Diteggiature</label>
+  <div id="autresBloc" hidden></div>
+  <span id="fondBloc"><label id="fondLab" title="Accompagnamento come su una tastiera elettronica, suonato insieme allo spartito"><input type="checkbox" id="fond"> 🎹 accompagnamento</label>
+    <button id="fondSeul" title="Avvia l'accompagnamento senza la melodia: il cursore avanza sullo spartito, tocca a te suonare">🎹 Solo accompagnamento</button>
+    <select id="style" title="stile del ritmo"><option value="auto">⭐ Come nel disco</option><option value="pop">Pop</option><option value="ballade">Ballata</option><option value="rock">Rock</option><option value="disco">Disco</option><option value="bossa">Bossa nova</option><option value="reggae">Reggae</option><option value="swing">Swing</option><option value="valse">Valzer</option><option value="marcia">Marcia</option><option value="twist">Twist</option><option value="slow">Slow 12/8</option></select>
+    <label><input type="checkbox" id="fBat" checked> 🥁 batteria</label>
+    <label><input type="checkbox" id="fBas" checked> 🎸 basso</label>
+    <label><input type="checkbox" id="fAcc" checked> 🎹 accordi</label>
+    <input type="range" id="fondVol" min="0" max="100" value="55" title="volume dell'accompagnamento" style="width:80px"></span>
+</header>
+<div id="evalChoix" hidden>
+  <b>🎯 Quali battute vuoi suonare?</b>
+  <div class="ligne">dalla battuta <input type="number" id="evalDe" min="1" step="1"> alla battuta <input type="number" id="evalA" min="1" step="1">
+    <button id="evalVide" title="Togli la selezione">✖</button> <button id="evalGo">🎯 Valuta</button></div>
+  <div id="evalChoixMsg"></div>
+</div>
+<div id="evalModal" hidden><div id="evalBoite">
+  <h2><span>🎯 Valutazione — <span id="evalTitre"></span></span><button id="evalFermer">✖ Chiudi</button></h2>
+  <div id="evalOptions">
+    <label title="Attivo: ogni nota deve anche arrivare al momento giusto, contato dalla tua prima nota"><input type="checkbox" id="evalTempoOn"> ⏱ Giudica anche il tempo</label>
+    <span><button id="evMoins" class="pm">−</button> <input type="number" id="evalBpm" min="20" max="240" step="1"> <button id="evPlus" class="pm">+</button> ♩/min</span>
+    <label title="Con il tempo giudicato, il metronomo parte sulla tua prima nota"><input type="checkbox" id="evalMetro"> 🥁 Metronomo</label>
+    <label title="Non attivo: il metronomo continua ma è muto, vedi solo il punto che batte"><input type="checkbox" id="evalMetroSon" checked> 🔊 sentirlo</label>
+    <span id="evalBat" title="battito del metronomo"></span>
+    <button id="evalAvant" title="Suona le battute scelte prima che tu cominci; poi il microfono riprende ad ascoltare">🎧 Ascolta prima le battute</button>
+  </div>
+  <div id="evalMsg"></div>
+  <div id="evalPartition"></div>
+  <div id="evalBas">
+    <div style="flex:1;min-width:300px">
+      <div id="evalNote"></div>
+      <div id="evalBoutons">
+        <button id="evalFin">⏹ Finisci adesso</button>
+        <button id="evalRefaire" class="principal">🔁 Ricomincia</button>
+        <button id="evalMoi">▶ Riascoltami</button>
+        <button id="evalModele">▶ Ascolta il modello</button>
+        <button id="evalDeux">▶ Io, poi il modello</button>
+      </div>
+      <small>Clicca su una nota per sentire la nota che bisognava suonare.</small>
+    </div>
+    <div id="evalDoigteBloc"><b id="evalDoigteNom"></b><br><svg id="evalDoigte" class="doigte" viewBox="0 0 170 330"></svg><br><small id="evalDoigteInfo"></small></div>
+  </div>
+</div></div>
+<div id="barreJeu"></div>
+<p id="message"></p>
+<main>
+  <div id="partition"></div>
+  <aside>
+    <div>Nota da suonare</div>
+    <div id="nomNote">–</div>
+    <div id="infoNote"></div>
+    <svg class="doigte" id="doigte" width="170" height="330" viewBox="0 0 170 330"></svg>
+    <div id="micro"></div>
+    <div id="suivante"></div>
+  </aside>
+</main>
+<section id="tousDoigtes">
+  <h2>Diteggiature di tutte le note di questo spartito</h2>
+  <p class="aide">Ogni nota suonata nel brano, dalla più grave alla più acuta. Clicca su una scheda per ingrandirla nel riquadro di destra.</p>
+  <div id="grilleDoigtes"></div>
+  <p class="aide"><small>Suoni dell'accompagnamento: FluidR3 GM, Frank Wen, licenza <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a> (suoni tagliati e portati allo stesso livello).</small></p>
+</section>
+<script src="lib/opensheetmusicdisplay.min.js"></script>
+<script src="partitions.it.js"></script>
+<script src="fonds.js"></script>
+<script src="pianos.js"></script>
+<script>for (const p of Object.values(window.PIANOS || {})) { const T = { "Violoncelle": "Violoncello", "Les autres cordes": "Gli altri archi", "Piano de la vidéo (partition d'Olivier Mohsen)": "Pianoforte del video (spartito di Olivier Mohsen)", "Cordes": "Archi" }, f = x => { for (const k in T) x = x.replace(k, T[k]); return x; }; p.nom = f(p.nom || ""); for (const k in p.parties || {}) p.parties[k] = f(p.parties[k]); }</script>
+<script src="sons_fond.js"></script>
+<script src="fond.js"></script>
+<script>
+// ---------- bouton « Doigtés » : choix gardé d'une visite à l'autre ----------
+{ const c=document.getElementById("voirDoigtes"), pose=()=>document.body.classList.toggle("sansDoigtes",!c.checked); let v=null; try{ v=localStorage.getItem("voirDoigtes"); }catch(e){}
+  c.checked=v!=="0"; pose(); c.onchange=()=>{ pose(); try{ localStorage.setItem("voirDoigtes",c.checked?"1":"0"); }catch(e){} window.dispatchEvent(new Event("resize")); }; }   // resize : la partition prend la place libérée
+// ---------- notes et doigtés (notes ÉCRITES pour le saxophone) ----------
+const NOMS = ["Do","Do#","Re","Mib","Mi","Fa","Fa#","Sol","Sol#","La","Sib","Si"];
+// clés : o = octave (pouce), g1 g2 g3 = main gauche, d1 d2 d3 = main droite,
+// pg = petit doigt gauche (Sol#/Do#/Si/Sib grave), pd = petit doigt droit (Do/Mib grave)
+const BASE = {
+  58:{k:"g1 g2 g3 d1 d2 d3",pg:"Sib grave"}, 59:{k:"g1 g2 g3 d1 d2 d3",pg:"Si grave"},
+  60:{k:"g1 g2 g3 d1 d2 d3",pd:"Do grave"}, 61:{k:"g1 g2 g3 d1 d2 d3",pg:"Do# grave"},
+  62:{k:"g1 g2 g3 d1 d2 d3"}, 63:{k:"g1 g2 g3 d1 d2 d3",pd:"Mib"}, 64:{k:"g1 g2 g3 d1 d2"},
+  65:{k:"g1 g2 g3 d1"}, 66:{k:"g1 g2 g3 d2"}, 67:{k:"g1 g2 g3"}, 68:{k:"g1 g2 g3",pg:"Sol#"},
+  69:{k:"g1 g2"}, 70:{k:"g1",note:"+ chiave «bis» (piccola chiave tra indice e medio sinistri)"},
+  71:{k:"g1"}, 72:{k:"g2"}, 73:{k:"",note:"nessuna chiave (Do#: tutto aperto)"}
+};
+function doigte(midi){
+  if (BASE[midi]) return {o:false, ...BASE[midi]};
+  if (midi>=74 && midi<=84 && BASE[midi-12]) return {o:true, ...BASE[midi-12]};
+  if (midi===85) return {o:true, k:"", note:"solo portavoce"};
+  return null;
+}
+function dessineDoigte(midi, s=document.getElementById("doigte"), info=document.getElementById("infoNote")){
+  const d=doigte(midi);
+  if(!d){ s.innerHTML='<text x="70" y="160" text-anchor="middle" font-size="13">diteggiatura assente</text>'; info.textContent=""; return; }
+  const k=d.k.split(" "), bis=midi%12===10 && !!d.note;
+  const cl=on=>on?'cle on':'cle';
+  const rond=(id,y,lbl)=>`<circle cx="70" cy="${y}" r="17" class="${k.includes(id)?'plein':'vide'}"/>`+
+                         `<text x="95" y="${y+5}" font-size="12">${lbl}</text>`;
+  let h=`<text x="70" y="14" text-anchor="middle" font-size="12">mano sinistra</text>`;
+  h+=`<rect x="4" y="30" width="26" height="16" rx="4" class="${d.o?'cle on':'cle'}"/><text x="17" y="60" text-anchor="middle" font-size="10">porta-</text><text x="17" y="72" text-anchor="middle" font-size="10">voce</text>`;
+  h+=rond("g1",45,"index");
+  // petite clé « bis » entre l'index et le majeur gauches
+  h+=`<circle cx="70" cy="66" r="4.5" class="${cl(bis)}"/><text x="95" y="71" font-size="10">${bis?'◀ bis (Si♭)':'bis'}</text>`;
+  h+=rond("g2",88,"medio")+rond("g3",131,"anul.");
+  // petit doigt gauche : Sol#, Do#, Si, Sib graves
+  const PG=[["Sol#","Sol#"],["Do# grave","Do#"],["Si grave","Si"],["Sib grave","Sib"]];
+  PG.forEach(([n,l],i)=>{ const y=104+i*13; h+=`<rect x="6" y="${y}" width="22" height="11" rx="3" class="${cl(d.pg===n)}"/><text x="31" y="${y+9}" font-size="9">${l}</text>`; });
+  h+=`<text x="4" y="98" font-size="9">mignolo</text>`;
+  h+=`<line x1="40" y1="160" x2="100" y2="160" stroke="#999" stroke-dasharray="4"/>`;
+  h+=`<text x="70" y="180" text-anchor="middle" font-size="12">mano destra</text>`;
+  h+=rond("d1",205,"indice")+rond("d2",248,"medio")+rond("d3",291,"anul.");
+  // petit doigt droit : Mib et Do graves
+  const PD=[["Mib","Mib"],["Do grave","Do"]];
+  h+=`<text x="4" y="300" font-size="9">mignolo</text>`;
+  PD.forEach(([n,l],i)=>{ const x=4+i*34; h+=`<rect x="${x}" y="306" width="30" height="13" rx="3" class="${cl(d.pd===n)}"/><text x="${x+15}" y="316" text-anchor="middle" font-size="9" class="${d.pd===n?'txton':''}">${l}</text>`; });
+  s.innerHTML=h;
+  let extra=[d.pg?("mignolo sinistro: "+d.pg):"", d.pd?("mignolo destro: "+d.pd):"", d.note||""].filter(x=>x).join(" · ");
+  info.textContent = [d.o?"portavoce":"", extra].filter(x=>x).join(" · ");
+}
+
+
+// ---------- instrument : ?inst=flute = flûte à bec soprano (écrit en Do, sonne une octave plus haut) ----------
+const FLUTE = new URLSearchParams(location.search).get("inst")==="flute";
+const TRANSPO = FLUTE ? 12 : -9;   // son réel = note écrite + TRANSPO
+if(FLUTE){
+  document.title="Assistente flauto dolce";
+  document.querySelector("header h1").textContent="🎶 Assistente flauto dolce soprano";
+  const cr=document.querySelector(".crumbs"); cr.innerHTML=' › <a href="../index.html">Musique</a> › <a href="../flute/index.html">Flûte</a> › Assistant';
+}
+// doigtés flûte (P,1..7 ; x bouché, o ouvert, h demi, p partiel) : système allemand ou baroque (choix de la page Flûte)
+let SYSF="G"; try{ if(localStorage.getItem("flute-sys")==="B") SYSF="B"; }catch(e){}
+const FL = {60:"xxxxxxxx",61:"xxxxxxxh",62:"xxxxxxxo",63:"xxxxxxho",64:"xxxxxxoo",65:{G:"xxxxxooo",B:"xxxxxoxx"},
+  66:{G:"xxxxoxxx",B:"xxxxoxxo"},67:"xxxxoooo",68:"xxxoxxho",69:"xxxooooo",70:"xxoxxooo",71:"xxoooooo",72:"xoxooooo",
+  73:"oxxooooo",74:"ooxooooo",75:"ooxxxxxo",76:"hxxxxxoo",77:{G:"hxxxxooo",B:"hxxxxoxo"},78:{G:"hxxxoxox",B:"hxxxoxoo"},
+  79:"hxxxoooo",80:{G:"hxxxoxxx",B:"hxxoxooo"},81:"hxxooooo",82:"hxxoxxxo",83:"hxxoxxoo",84:"hxooxxoo",85:"hxpxxoxx",86:"hxoxxoxh"};
+function dessineFlute(midi, s=document.getElementById("doigte"), info=document.getElementById("infoNote")){
+  let f=FL[midi]; if(f && typeof f==="object") f=f[SYSF];
+  if(!f){ s.innerHTML='<text x="85" y="160" text-anchor="middle" font-size="13">nota fuori dal flauto</text>'; info.textContent=""; return; }
+  const ys=[30,80,115,150,200,235,270,305], rond=(cy,st,r=14)=>{
+    const c=`<circle cx="70" cy="${cy}" r="${r}" class="vide"/>`;
+    if(st==="x") return `<circle cx="70" cy="${cy}" r="${r}" class="plein"/>`;
+    if(st==="h") return c+`<path d="M${70-r},${cy} A${r},${r} 0 0 0 ${70+r},${cy} Z" class="plein"/>`;
+    if(st==="p") return c+`<path d="M70,${cy-r} A${r},${r} 0 0 1 70,${cy+r} Z" class="plein"/>`;
+    return c; };
+  let h=`<text x="120" y="35" font-size="12">pollice (dietro)</text>`+rond(ys[0],f[0]);
+  for(let i=1;i<8;i++) h+=rond(ys[i],f[i],i>=6?12:14)+`<text x="100" y="${ys[i]+5}" font-size="12">${i}</text>`;
+  h+=`<line x1="40" y1="178" x2="100" y2="178" stroke="#999" stroke-dasharray="4"/>`;
+  s.innerHTML=h;
+  info.textContent=(f[0]==="h"?"pollice socchiuso · ":"")+"mano sinistra: pollice, 1, 2, 3 · mano destra: da 4 a 7"+(FL[midi].G?(" · sistema "+(SYSF==="B"?"barocco":"tedesco")):"");
+}
+// ---------- partition ----------
+const osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay("partition",{autoResize:true, autoGenerateMultipleRestMeasuresFromRestMeasures:false, drawTitle:true, drawSubtitle:false,
+  followCursor:true, cursorsOptions:[{type:0,color:"#ffa94d",alpha:0.35,follow:true}]});
+let evenements=[], bpm=80, position=0, enLecture=false, modeMicro=false, modeEval=false, minuterie=null, selection=0, pasCurseur=0;
+const msg=t=>document.getElementById("message").textContent=t||"";
+
+// ---------- plusieurs instruments dans une même partition ----------
+// PARTIES : une entrée par instrument (nom, transposition lue dans le MusicXML, percussion ou non).
+// maPartie : l'instrument que JE joue (curseur, doigtés, évaluation). Les autres sont seulement entendus (cases dans la barre).
+// autres[mesure] = notes des autres instruments : {t début dans la mesure (en noires), d durée, midi son réel, k instrument, perc}
+let PARTIES=[], maPartie=0, monInst=null, autres={};
+let MES=[];   // par mesure : tempo (noires par minute) et chiffrage, quand la partition en change en route (pot-pourri)
+function litMesures(source){ MES=[]; if(typeof source!=="string" || source.indexOf("<measure")<0) return;
+  try{ const d=new DOMParser().parseFromString(source,"application/xml"), p=d.querySelector("part"); let b=null, num=4, den=4;
+    for(const m of p.children){ if(m.tagName!=="measure") continue;
+      const so=m.querySelector("sound[tempo]"); if(so) b=+so.getAttribute("tempo");
+      const t=m.querySelector("attributes > time"); if(t){ num=+t.querySelector("beats").textContent; den=+t.querySelector("beat-type").textContent; }
+      MES.push({bpm:b,num,den}); }
+    MES.changeTempo=new Set(MES.map(x=>x.bpm).filter(x=>x)).size>1; }catch(e){ MES=[]; } }
+const mesCourante=()=>{ const e=evenements[Math.min(position,evenements.length-1)]; return e?e.mesure:0; };
+const bpmDe=m=>(MES.changeTempo&&MES[m]&&MES[m].bpm)||bpm;   // seulement si le tempo change en route ; sinon le tempo lu par OSMD, comme avant
+function litParties(source){ PARTIES=[];
+  try{ if(typeof source!=="string" || source.indexOf("<score-partwise")<0) return;
+    const d=new DOMParser().parseFromString(source,"application/xml"), num=(e,q)=>{ const x=e&&e.querySelector(q); return x?(+x.textContent||0):0; };
+    d.querySelectorAll("part-list score-part").forEach(sp=>{ const id=sp.getAttribute("id"), pa=[...d.querySelectorAll("part")].find(x=>x.getAttribute("id")===id), t=pa&&pa.querySelector("transpose");
+      PARTIES.push({id, nom:((sp.querySelector("part-name")||{}).textContent||id).trim(), transpo:num(t,"chromatic")+12*num(t,"octave-change"),
+        perc:!!(pa && [...pa.querySelectorAll("clef sign")].some(x=>x.textContent.trim()==="percussion"))}); });
+  }catch(e){ PARTIES=[]; } }
+const estAMoi=ve=>{ try{ return !monInst || ve.ParentVoice.Parent===monInst; }catch(e){ return true; } };
+function noteAutres(it, ves, insts){ const m=it.CurrentMeasureIndex; let t=0;
+  try{ t=(it.CurrentSourceTimestamp.RealValue-it.CurrentMeasure.AbsoluteTimestamp.RealValue)*4; }catch(e){}
+  for(const ve of ves){ let k=-1; try{ k=insts.indexOf(ve.ParentVoice.Parent); }catch(e){} if(k<0 || k===maPartie) continue;
+    const P=PARTIES[k]||{transpo:0, perc:false};
+    for(const n of ve.Notes){ if(n.isRest() || !n.Pitch) continue; if(n.NoteTie && n.NoteTie.StartNote!==n) continue;
+      let d=n.Length.RealValue*4; try{ if(n.NoteTie) d=n.NoteTie.Duration.RealValue*4; }catch(e){}
+      (autres[m]=autres[m]||[]).push({t, d, midi:n.Pitch.getHalfTone()+12+P.transpo, k, perc:P.perc}); } } }
+function autresNote(ev, sec, T){ const L=autres[ev.mesure]; if(!L || modeEval) return; const d0=ev.debut||0, fin=d0+ev.duree-1e-6;
+  for(const x of L){ if(x.t<d0-1e-6 || x.t>=fin) continue; const c=document.getElementById("part"+x.k);
+    const t=T+(x.t-d0)*sec; auBon(t, ()=>{ if(!c || c.checked) sonAutre(x, sec, t); }); } }
+const estPiano=k=>!!(PARTIES[k]&&/^piano/i.test(PARTIES[k].nom));
+function sonAutre(x, sec, t){ const v="autres";
+  if(x.k==="violoncelle"||x.k==="cordes"){ Fond.joue(x.k,x.midi,t,Math.max(.12,x.d*sec*.97),x.v||.3,x.k==="cordes"?.2:-.2,.8,v); return; }   // cordes, note pour note (pianos.js)
+  if(x.k==="piano"){ Fond.joue("piano",x.midi,t,Math.max(.25,Math.min(x.d*sec*1.05,4)),x.midi<55?.46:.37,x.midi<60?-.15:.15,.7,v); return; }   // vrai piano, note pour note (pianos.js)
+  if(estPiano(x.k)){ Fond.joue("piano",x.midi,t,Math.max(.15,Math.min(x.d*sec,4)),x.midi<55?.5:.34,x.midi<60?-.15:.15,.5,v); return; }   // partie de piano écrite dans la partition
+  if(x.perc){ if(x.d>=1.4){ Fond.joue("batterie",64,t,0,.55,-.2,.4,v); Fond.joue("batterie",54,t,0,.4,.2,.5,v); } else Fond.joue("batterie",54,t,0,.24,.2,.4,v); return; }   // frappe appuyée / frappe légère
+  Fond.joue("guitare",x.midi,t,Math.max(.3,Math.min(x.d*sec*1.3,1.9)),.5,-.25,.6,v); }
+// piano écrit note pour note (pianos.js) : pas dessiné sur la partition, seulement entendu. notes : [mesure, temps, durée, hauteur réelle]
+const pianoDe=()=>(window.PIANOS&&pSite&&sourceCourante===((window.PARTITIONS||{})[pSite])&&PIANOS[pSite])||null;
+function ajoutePiano(){ const P=pianoDe(); if(P) for(const [m,t,d,midi,k,v] of P.notes) (autres[m]=autres[m]||[]).push({t,d,midi,k:k||"piano",v,perc:false}); }
+function caseInstrument(k,texte){ const l=document.createElement("label"), c=document.createElement("input"), cle="part-"+(pSite||"")+"-"+k;
+  c.type="checkbox"; c.id="part"+k; let v=null; try{ v=localStorage.getItem(cle); }catch(e){} c.checked=v!=="0";
+  c.onchange=()=>{ try{ localStorage.setItem(cle,c.checked?"1":"0"); }catch(e){} };
+  l.className="bascule"; l.title="Tocca per sentire o togliere questo strumento (funziona anche durante l'esecuzione)"; l.append(c,texte); return l; }
+function majAutresBloc(insts){ const b=document.getElementById("autresBloc"), pi=pianoDe(); b.innerHTML=""; b.hidden=insts.length<2&&!pi; if(b.hidden) return;
+  if(pi){ b.append("🔊 Durante l'esecuzione, senti anche: ",...(pi.parties?Object.keys(pi.parties).map(k=>caseInstrument(k,pi.parties[k])):[caseInstrument("piano","🎹 "+pi.nom)])); if(insts.length<2) return; }
+  const nomDe=k=>(PARTIES[k]&&PARTIES[k].nom)||(insts[k]&&insts[k].Name)||("instrument "+(k+1));
+  b.append("🔊 Durante l'esecuzione, senti anche: ");
+  insts.forEach((I,k)=>{ if(k!==maPartie) b.append(caseInstrument(k,((PARTIES[k]&&PARTIES[k].perc)?"🥁 ":estPiano(k)?"🎹 ":"🎸 ")+nomDe(k))); });
+  const p=document.createElement("span"); p.className="petit"; p.textContent="(arancione = si sente · grigio barrato = spento · io suono: "+nomDe(maPartie)+")"; b.append(p); }
+
+async function charge(source){
+  arrete(); msg("Caricamento…");
+  sourceCourante=source;
+  try { await osmd.load(source); osmd.EngravingRules.RenderPartNames=osmd.Sheet.Instruments.length>1; osmd.render(); } catch(e){ msg("Impossibile leggere lo spartito: "+e); return; }
+  osmd.cursor.show(); osmd.cursor.reset();
+  // tempo de la partition (sinon 80)
+  const t = osmd.Sheet.DefaultStartTempoInBpm || osmd.Sheet.userStartTempoInBPM; bpm = t>0?t:80; tempoBpm=null; if(pianoDe()) document.getElementById("tempo").value=100;   // vrai accompagnement écrit : au tempo du morceau dès le départ
+  // liste des événements (une position du curseur = une note ou un silence)
+  litParties(source); litMesures(source); const insts=osmd.Sheet.Instruments||[]; autres={};
+  { const q=+new URLSearchParams(location.search).get("partie"); maPartie=(q>=1 && q<=insts.length)?q-1:Math.max(0,insts.findIndex((I,k)=>!(PARTIES[k]&&PARTIES[k].perc))); }
+  monInst=insts.length>1?insts[maPartie]:null; majAutresBloc(insts);
+  evenements=[]; const c=osmd.cursor; c.hidden=true; c.reset(); let pas=0, mesCour=-1, dansMes=0;
+  while(!c.Iterator.EndReached){
+    const tous=c.Iterator.CurrentVoiceEntries||[], ves=tous.filter(estAMoi); let n=null;
+    if(ves.length && ves[0].Notes.length) n=ves[0].Notes[0];
+    if(monInst) noteAutres(c.Iterator, tous, insts);
+    if(c.Iterator.CurrentMeasureIndex!==mesCour){ mesCour=c.Iterator.CurrentMeasureIndex; dansMes=0; }
+    if(n){ evenements.push({debut:dansMes, silence:n.isRest(), midi:n.isRest()?null:n.Pitch.getHalfTone()+12,
+           duree:n.Length.RealValue*4, lie:!!(n.NoteTie && n.NoteTie.StartNote!==n),
+           pas, mesure:c.Iterator.CurrentMeasureIndex}); dansMes+=n.Length.RealValue*4; }
+    c.next(); pas++;
+  }
+  ajoutePiano();
+  c.reset(); pasCurseur=0; position=0; selection=0; indexeNotes(); c.show(); selDeb=selFin=null; boites=[]; document.querySelectorAll('.mesBoite').forEach(e=>e.remove()); afficheCourante(); msg(""); majTempo(); grilleDoigtes();
+  if(new URLSearchParams(location.search).has("debug")) msg("DEBUG bpm="+bpm+" "+JSON.stringify(evenements.slice(0,12)));
+}
+function gnotes(){ try { return osmd.cursor.GNotesUnderCursor().filter(g=>{ try{ return estAMoi(g.sourceNote.ParentVoiceEntry); }catch(e){ return true; } }); } catch(e){ return []; } }
+// éléments SVG de chaque note, mémorisés une fois (refaits si la partition est redessinée) : plus besoin de promener le curseur
+function indexeNotes(){
+  const c=osmd.cursor; c.hidden=true; c.reset(); let pas=0, k=0;
+  while(!c.Iterator.EndReached && k<evenements.length){
+    if(evenements[k].pas===pas){ evenements[k].els=gnotes().map(g=>g.getSVGGElement && g.getSVGGElement()).filter(x=>x); k++; }
+    c.next(); pas++; }
+  c.reset(); pasCurseur=0; if(evenements[position]) curseurA(evenements[position].pas);
+}
+function elsDe(i){ const ev=evenements[i]; if(!ev) return [];
+  if(!ev.els || (ev.els[0] && !ev.els[0].isConnected)) indexeNotes();
+  return ev.els||[]; }
+function marque(cls){
+  document.querySelectorAll(".clignote,.reussie").forEach(e=>e.classList.remove("clignote","reussie"));
+  if(!cls) return;
+  for(const el of elsDe(position)) el.classList.add(cls);
+}
+function afficheCourante(){
+  const ev=evenements[position], nom=document.getElementById("nomNote"); nom.classList.remove("juste");
+  if(!ev){ nom.textContent="Fin 🎉"; document.getElementById("infoNote").textContent=""; return; }
+  if(ev.silence){ nom.textContent="silence"; document.getElementById("doigte").innerHTML=""; document.getElementById("infoNote").textContent="non si suona"; }
+  else { nom.textContent=NOMS[ev.midi%12]+(Math.floor(ev.midi/12)-1); (FLUTE?dessineFlute:dessineDoigte)(ev.midi); }
+  const sv=evenements.slice(position+1).find(e=>!e.silence);
+  document.getElementById("suivante").textContent = sv?("poi: "+NOMS[sv.midi%12]):"";
+  marque(modeEval?null:"clignote");
+}
+
+// ---------- son de guide (hauteur RÉELLE du saxo alto : écrit - 9 demi-tons) ----------
+let ac=null;
+function audio(){ if(!ac) ac=new (window.AudioContext||window.webkitAudioContext)(); return ac; }
+function joueSon(midiEcrit, sec, force, quand){
+  if(!force && !document.getElementById("son").checked) return;
+  const a=audio(), f=440*Math.pow(2,(midiEcrit+TRANSPO-69)/12), t=Math.max(quand||0,a.currentTime);
+  const o=a.createOscillator(), filtre=a.createBiquadFilter(), g=a.createGain();
+  o.type="sawtooth"; o.frequency.value=f; filtre.type="lowpass"; filtre.frequency.value=f*4;
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.18,t+0.04);
+  g.gain.setValueAtTime(0.15,t+Math.max(0.05,sec*0.85)); g.gain.linearRampToValueAtTime(0,t+sec*0.95);
+  o.connect(filtre).connect(g).connect(a.destination); o.start(t); o.stop(t+sec);
+  sons.add(o); o.onended=()=>sons.delete(o);
+}
+// ---------- fond musical (karaoké) : accords de fonds.js (notes ÉCRITES), joués avec la lecture ----------
+const FOND = (window.FONDS && FONDS[new URLSearchParams(location.search).get("p")]) || null;
+function accordA(m,b){ let r=null; for(const c of FOND){ if(c[0]<m || (c[0]===m && c[1]<=b+1e-6)) r=c; else break; } return r; }
+const FSTYLES=(window.FOND_STYLES && FOND_STYLES[new URLSearchParams(location.search).get("p")]) || null;
+// morceau en plusieurs chansons (pot-pourri) : un choix d'accompagnement par chanson, gardé en mémoire
+const choixSection=[];
+function numSection(m){ let r=0; if(FSTYLES) FSTYLES.forEach((e,i)=>{ if(e[0]<=m) r=i; }); return r; }
+const choixDe=m=>choixSection[numSection(m)]||"auto";
+function styleVoulu(m){ const c=choixDe(m); return c==="auto"||c==="aucun"||c==="batterie"?(c==="auto"?document.getElementById("style").value:"auto"):c; }
+const sansHarmonie=m=>choixDe(m)==="batterie";
+function blocSections(){ if(pSite && ((window.PIANOS && PIANOS[pSite]) || ((window.PARTITIONS||{})[pSite]||"").includes("<part-name>Piano<"))) document.getElementById("fond").checked=false;   // vrai piano : pas de batterie par-dessus, sauf si on la demande
+  if(!FSTYLES || FSTYLES.length<2) return; const b=document.createElement("div"); b.id="sections"; b.append("🎚 Accompagnamento di ogni canzone: ");
+  const noms=(window.FOND_NOMS||{})[pSite]||[];
+  FSTYLES.forEach((e,i)=>{ const l=document.createElement("label"), s=document.createElement("select"), cle="section-"+pSite+"-"+i; l.append((i+1)+". "+(noms[i]||"partie "+(i+1))+" ",s);
+    s.id="section"+i; s.append(new Option("⭐ Come nel disco","auto"),new Option("🥁 Solo batteria","batterie"),new Option("🔇 Niente (solo sax)","aucun"));
+    for(const o of document.getElementById("style").options) if(o.value!=="auto") s.append(new Option(o.textContent,o.value));
+    let v=null; try{ v=localStorage.getItem(cle); }catch(x){} if(v) s.value=v; if(!s.value) s.value="auto"; choixSection[i]=s.value;
+    s.onchange=()=>{ choixSection[i]=s.value; try{ localStorage.setItem(cle,s.value); }catch(x){} if(enLecture) prepareSons(); }; b.append(l); });
+  document.getElementById("autresBloc").after(b); }
+function styleAuto(m){ let r="pop"; if(FSTYLES) for(const e of FSTYLES){ if(e[0]<=m) r=e[1]; } return r; }
+const coche=id=>document.getElementById(id).checked;
+function debutPassage(m){ let r=0; if(FSTYLES) for(const e of FSTYLES){ if(e[0]<=m) r=e[0]; } return r; }
+// programme fn un peu AVANT l'instant audio t : le son est ensuite posé à t exactement par l'horloge audio, pas par le minuteur
+const AVANCE=0.15;
+function auBon(t, fn){ clicsMetro.push(setTimeout(fn, Math.max(0,(t-AVANCE*.8-audio().currentTime)*1000))); }
+const mesSpeciale=m=>{ const c=FOND&&FOND.find(c=>c[0]===m&&c[4]); return c?c[4]:""; };   // mesure spéciale du pot-pourri : « fin » (accord tenu) ou « silence »
+function fondNote(ev,sec,T){
+  const d0=ev.debut||0, fin=d0+ev.duree-1e-6, m=ev.mesure;
+  for(let b=Math.ceil(d0-1e-6); b<fin; b++){ const t=T+(b-d0)*sec; auBon(t, ()=>{ if(coche("fond") && !modeEval && choixDe(m)!=="aucun"){ const M=mesSpeciale(m); if(M==="silence") return; if(M==="fin"){ if(b===0) Fond.tenu(m,sec,t,tempsParMesure(m)); return; } Fond.temps(m,b,sec,t,tempsParMesure(m),battue(m)===1.5,debutPassage(m)); } }); }
+}
+function stylesUtiles(){ const r=new Set(), c=document.getElementById("style").value; for(const m of new Set(evenements.map(e=>e.mesure))) r.add(Fond.nomStyle(m,tempsParMesure(m),battue(m)===1.5)); return [...r]; }
+async function prepareSons(){ const l=new Set(); if(coche("fond")) Fond.instruments(stylesUtiles()).forEach(x=>l.add(x)); if(Object.keys(autres).length){ const pi=pianoDe(); if(pi) Object.keys(pi.parties||{piano:1}).forEach(k=>l.add(k)); else if(PARTIES.some((p,k)=>estPiano(k))) l.add("piano"); else { l.add("guitare"); l.add("batterie"); } } await Fond.pret([...l]); }
+const sons=new Set();   // notes en train de sonner : coupées à la pause ou au clic sur une autre note
+function coupeSons(){ Fond.coupe(); const t=ac?ac.currentTime+.06:0; for(const o of sons){ try{ o.stop(t); }catch(e){} } sons.clear(); }
+// clic du métronome : bref, aigu, pour passer au-dessus de l'accompagnement ; quand = instant audio (sinon tout de suite)
+let metroBus=null;
+function clic(fort, quand, sortie){ const a=audio(), t=Math.max(quand||0,a.currentTime), v=document.getElementById("metroVol").value/100*(fort?1:.65);
+  for(const [f,n] of fort?[[1760,1],[3520,.35]]:[[1175,1],[2350,.3]]){ const o=a.createOscillator(), g=a.createGain(); o.frequency.value=f;
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(v*n*.7,t+.001); g.gain.exponentialRampToValueAtTime(.001,t+.06);
+    o.connect(g).connect(sortie||a.destination); o.start(t); o.stop(t+.08); if(sortie){ sons.add(o); o.onended=()=>sons.delete(o); } } }
+// tempo : UNE seule valeur (battements par minute) partagée par la lecture et le métronome
+let tempoBpm=null;
+const vitesse=()=>(tempoBpm||bpm*0.7)/bpm;
+const secParNoire=m=>60/(bpmDe(m??mesCourante())*vitesse());
+// métronome : les clics sont calculés à partir de la note jouée (même horloge que la lecture) → toujours alignés sur le tempo
+let clicsMetro=[];
+function regleMetro(){ const a=audio(); if(!metroBus){ metroBus=a.createGain(); metroBus.connect(a.destination); } metroBus.gain.setTargetAtTime(coche("metronome")?1:0,a.currentTime,.005); }
+function metronome(ev, sec, T){
+  const d0=ev.debut||0, fin=d0+ev.duree-1e-6, B=battue(ev.mesure);
+  for(let k=Math.ceil(d0/B-1e-6); k*B<fin; k++){ const t=T+(k*B-d0)*sec; auBon(t, ()=>{ if(coche("metronome")) clic(k===0,t,metroBus); }); }
+}
+function coupeMetro(){ clicsMetro.forEach(clearTimeout); clicsMetro=[]; }
+// toutes les notes de la partition, chacune avec son schéma (sous la partition)
+function grilleDoigtes(){
+  const notes=[...new Set(evenements.filter(e=>!e.silence).map(e=>e.midi))].sort((a,b)=>a-b);
+  const g=document.getElementById("grilleDoigtes"); g.innerHTML="";
+  for(const m of notes){
+    const c=document.createElement("div"); c.className="carteD";
+    const nb=evenements.filter(e=>e.midi===m && !e.silence).length;
+    c.innerHTML=`<b>${NOMS[m%12]}${Math.floor(m/12)-1}</b><svg class="doigte" viewBox="0 0 170 330"></svg><small></small><small style="min-height:0">${nb} volte nel brano</small>`;
+    const info={textContent:""};
+    (FLUTE?dessineFlute:dessineDoigte)(m, c.querySelector("svg"), info);
+    c.querySelector("small").textContent=info.textContent;
+    c.onclick=()=>{ (FLUTE?dessineFlute:dessineDoigte)(m); document.getElementById("nomNote").textContent=NOMS[m%12]+(Math.floor(m/12)-1); window.scrollTo({top:0,behavior:"smooth"}); };
+    g.appendChild(c);
+  }
+}
+function majTempo(){ if(tempoBpm==null) tempoBpm=Math.round(bpm*document.getElementById("tempo").value/100);
+  document.getElementById("bpmVal").value=tempoBpm; document.getElementById("tempo").value=Math.round(tempoBpm/bpm*100);
+  document.getElementById("tempoVal").textContent=Math.round(tempoBpm/bpm*100)+" % dello spartito"; }
+function regleBpm(v){ tempoBpm=Math.max(20,Math.min(240,Math.round(v)||tempoBpm)); majTempo(); }
+// métronome libre (sans lecture) : sa propre horloge, relit le tempo à chaque battement
+let metroLibre=null, battement=0;
+function battue(m){ const M=MES[m??mesCourante()]; if(M) return (M.den===8 && M.num%3===0 && M.num>3)?1.5:1;
+  try{ const r=osmd.Sheet.SourceMeasures[0].ActiveTimeSignature; if(r.Denominator===8 && r.Numerator%3===0 && r.Numerator>3) return 1.5; }catch(e){} return 1; }   // durée d'un temps, en noires
+const tempsForts=()=>Math.max(1,Math.round(tempsParMesure()/battue()));   // nombre de temps par mesure
+function tempsParMesure(m){ const M=MES[m??mesCourante()]; if(M) return Math.max(1,Math.round(M.num*4/M.den));
+  try{ const r=osmd.Sheet.SourceMeasures[0].ActiveTimeSignature; return Math.max(1,Math.round(r.Numerator*4/r.Denominator)); }catch(e){ return 4; } }
+function demarreLibre(){ arreteLibre(); audio().resume(); battement=0; let t=audio().currentTime+.08;
+  const tic=()=>{ t=Math.max(t,audio().currentTime); clic(battement%tempsForts()===0,t); battement++; t+=secParNoire()*battue(); metroLibre=setTimeout(tic, Math.max(0,(t-.08-audio().currentTime)*1000)); }; tic(); majMetroBtn(); }
+function arreteLibre(){ clearTimeout(metroLibre); metroLibre=null; majMetroBtn(); }
+function majMetroBtn(){ const b=document.getElementById("metroBtn"), on=!!metroLibre; b.classList.toggle("actif",on); b.textContent=on?"⏹ Ferma il metronomo":"⏱ Solo metronomo";
+  document.getElementById("metroEtat").textContent=coche("metronome")?"si sente":"spento"; }
+
+// place le curseur sur l'événement i (une position du curseur = un pas)
+function curseurA(p){   // le curseur n'est redessiné qu'une fois, à l'arrivée
+  const c=osmd.cursor; c.hidden=true;
+  if(p<pasCurseur){ c.reset(); pasCurseur=0; }
+  while(pasCurseur<p && !c.Iterator.EndReached){ c.next(); pasCurseur++; }
+  c.hidden=false; c.update();
+}
+function allerA(i){ position=i; if(evenements[i]) curseurA(evenements[i].pas); else { curseurA(Infinity); } afficheCourante(); }
+function avance(){ allerA(position+1); }
+
+// ---------- clic sur une note ou une mesure : on part de là ----------
+function elementsDe(i){ return elsDe(i); }
+let boites=[], boitesLarg=0, selDeb=null, selFin=null;
+function calculeBoites(){   // rectangle de chaque mesure, en pixels dans #partition
+  boites=[]; const hote=document.getElementById("partition"), rh=hote.getBoundingClientRect();
+  const svgs=[...hote.querySelectorAll("svg")]; if(!svgs.length) return; boitesLarg=svgs[0].getBoundingClientRect().width;
+  const u=10*osmd.zoom, ml=osmd.GraphicSheet.MeasureList;
+  for(let i=0;i<ml.length;i++){ const gm=ml[i].find(x=>x); if(!gm) continue;
+    let page=0; try{ page=gm.ParentMusicSystem.Parent.PageNumber-1; }catch(e){}
+    const sv=svgs[page]||svgs[0], rs=sv.getBoundingClientRect(), ps=gm.PositionAndShape;
+    let ys=ps.AbsolutePosition.y; try{ ys=gm.ParentStaffLine.PositionAndShape.AbsolutePosition.y; }catch(e){}
+    let yb=ys; try{ const der=[...ml[i]].reverse().find(x=>x); yb=der.ParentStaffLine.PositionAndShape.AbsolutePosition.y; }catch(e){}   // dernière portée du système
+    boites.push({m:i, x:rs.left-rh.left+ps.AbsolutePosition.x*u, y:rs.top-rh.top+(ys-3.5)*u, w:ps.Size.width*u, h:(11+Math.max(0,yb-ys))*u}); }
+}
+function boiteSous(e){
+  const hote=document.getElementById("partition"), sv=hote.querySelector("svg"); if(!sv) return null;
+  if(!boites.length || Math.abs(sv.getBoundingClientRect().width-boitesLarg)>1){ calculeBoites(); dessineSel(); }
+  const rh=hote.getBoundingClientRect(), x=e.clientX-rh.left, y=e.clientY-rh.top; let best=null, dm=Infinity;
+  for(const b of boites){ if(x<b.x || x>b.x+b.w) continue; const d=Math.abs(y-(b.y+b.h/2)); if(d<dm){ dm=d; best=b; } }
+  return best && dm<best.h ? best : null;
+}
+function pose(cls,b){ const d=document.createElement("div"); d.className="mesBoite "+cls; d.dataset.m=b.m; d.style.cssText=`left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px`; document.getElementById("partition").appendChild(d); }
+function dessineSel(){ document.querySelectorAll(".mesSel").forEach(e=>e.remove()); if(selDeb==null) return;
+  for(const b of boites) if(b.m>=selDeb && b.m<=selFin) pose("mesSel",b); }
+function choisitMesures(a,b){ selDeb=Math.min(a,b); selFin=Math.max(a,b); dessineSel();
+  document.getElementById("micro").textContent = selDeb===selFin ? "Battuta "+(selDeb+1)+" selezionata ("+(modeEval?"clic":"Maiusc+clic")+" su un'altra battuta per prenderne più di una)." : "Battute "+(selDeb+1)+" a "+(selFin+1)+" selezionate."; }
+document.getElementById("partition").addEventListener("mousemove", e=>{
+  const b=boiteSous(e), s=document.querySelector(".mesSurvol");
+  if(s && (!b || +s.dataset.m!==b.m)) s.remove();
+  if(b && !document.querySelector(".mesSurvol")) pose("mesSurvol",b);
+});
+document.getElementById("partition").addEventListener("mouseleave", ()=>document.querySelectorAll(".mesSurvol").forEach(e=>e.remove()));
+function trouveClic(e){   // mesure = rectangle sous la souris ; la note n'est cherchée que dans cette mesure
+  const b=boiteSous(e); if(!b) return -1;
+  const ids=[]; evenements.forEach((ev,i)=>{ if(ev.mesure===b.m) ids.push(i); }); if(!ids.length) return -1;
+  for(const i of ids) for(const el of elementsDe(i)) if(el.contains(e.target)) return i;
+  return ids[0];
+}
+document.getElementById("partition").addEventListener("click", e=>{
+  if(!evenements.length) return;
+  const suivre=osmd.FollowCursor; osmd.FollowCursor=false;   // pas de défilement pendant la recherche
+  const i=trouveClic(e); osmd.FollowCursor=suivre;
+  if(i<0){ allerA(position); return; }
+  const m=evenements[i].mesure;
+  if(modeEval){ if(selDeb==null) choisitMesures(m,m); else if(m>=selDeb && m<=selFin) videSel(); else choisitMesures(Math.min(selDeb,m), Math.max(selFin,m)); montreGo(); return; }
+  if(e.shiftKey && selDeb!=null){ choisitMesures(selDeb,m); arrete(); selection=evenements.findIndex(ev=>ev.mesure===selDeb); allerA(selection); return; }
+  choisitMesures(m,m);
+  arrete(); selection=i; allerA(i); lire();
+});
+async function decompte(moi){
+  if(!document.getElementById("metro").checked) return;
+  const d=secParNoire()*battue(), t0=audio().currentTime+.08, attend=t=>new Promise(r=>setTimeout(r,Math.max(0,(t-audio().currentTime)*1000)));
+  for(let i=0;i<4;i++){ await attend(t0+i*d-.05); if(moi!==session || !enLecture) return; clic(i===0,t0+i*d); document.getElementById("nomNote").textContent=(4-i)+"…"; }
+  await attend(t0+4*d-AVANCE); if(moi===session) afficheCourante();
+  return t0+4*d;      // la musique part exactement sur le temps suivant
+}
+let session=0;   // chaque lecture a son numéro : une lecture ancienne (décompte en cours…) s'arrête seule
+let sansMelodie=false;   // accompagnement seul : la lecture avance, mais la mélodie ne sonne pas
+async function lire(seul){
+  if(!evenements.length) return; if(modeEval){ ouvreEval(); return; } audio().resume(); arrete(false); arreteLibre(); enLecture=true; const moi=++session;
+  sansMelodie=!!seul; if(seul){ const bs=document.getElementById("fondSeul"); bs.classList.add("actif"); bs.textContent="⏸ Ferma l'accompagnamento"; }
+  const bl=document.getElementById("lire"); bl.classList.add("actif"); bl.textContent="⏸ Pausa";
+  if(position>=evenements.length){ allerA(0); }
+  regleMetro(); await prepareSons(); if(!enLecture || moi!==session) return;
+  Fond.table(); Fond.regle(); Fond.oublie();
+  const depart=await decompte(moi); if(!enLecture || moi!==session) return;
+  if(modeMicro){ attendNote(); return; }
+  // T = instant audio où commence la note i. Chaque note est préparée AVANCE secondes plus tôt ; le curseur avance à l'instant T.
+  let i=position, T=depart||audio().currentTime+AVANCE;
+  const pas=()=>{
+    if(!enLecture || moi!==session) return;
+    const ev=evenements[i], a=audio();
+    if(!ev){ minuterie=setTimeout(()=>{ if(moi===session){ allerA(i); arrete(); } }, Math.max(0,(T-a.currentTime)*1000)); return; }
+    if(T<a.currentTime+.01) T=a.currentTime+.03;      // page ralentie : on repart d'ici au lieu de rattraper
+    const spn=secParNoire(ev.mesure), sec=ev.duree*spn, ici=i;
+    if(!ev.silence && !ev.lie && !sansMelodie) joueSon(ev.midi, sec*evenementsLies(i), false, T);
+    metronome(ev, spn, T); fondNote(ev, spn, T); autresNote(ev, spn, T);
+    if(ici!==position) clicsMetro.push(setTimeout(()=>{ if(moi===session) allerA(ici); }, Math.max(0,(T-a.currentTime)*1000)));
+    T+=sec; i++;
+    if(coche("boucle") && selDeb!=null && (!evenements[i] || evenements[i].mesure>selFin)) i=evenements.findIndex(e=>e.mesure===selDeb);
+    minuterie=setTimeout(pas, Math.max(0,(T-AVANCE-a.currentTime)*1000));
+  };
+  pas();
+}
+function evenementsLies(i){ let n=1; while(evenements[i+n] && evenements[i+n].lie) n++; return n===1?1:
+  evenements.slice(i,i+n).reduce((s,e)=>s+e.duree,0)/evenements[i].duree; }
+function arrete(raz=true){ enLecture=false; session++; sansMelodie=false; { const bs=document.getElementById("fondSeul"); bs.classList.remove("actif"); bs.textContent="🎹 Solo accompagnamento"; } clearTimeout(minuterie); coupeSons(); coupeMetro(); const bl=document.getElementById("lire"); bl.classList.remove("actif"); bl.textContent="▶ Suona"; }
+
+// ---------- mode micro : détection de la note jouée ----------
+let analyseur=null, tampon=null, bonDepuis=0;
+async function ouvreMicro(){
+  const flux=fluxMicro=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  const a=audio(); analyseur=a.createAnalyser(); analyseur.fftSize=2048; tampon=new Float32Array(analyseur.fftSize);
+  a.createMediaStreamSource(flux).connect(analyseur);
+}
+// Méthode de McLeod (« A smarter way to find pitch », utilisée par les accordeurs et la bibliothèque pitchy) :
+// renvoie la fréquence seulement si le son est une vraie note tenue (clarté >= 0,8), entre 120 et 1100 Hz
+// (tessiture du saxo alto et de la flûte) ; le bruit, la parole et les chocs sont ignorés. niveau = volume du micro.
+let niveau=0, hX=null, hD=null;
+function hauteur(){
+  analyseur.getFloatTimeDomainData(tampon); const sr0=audio().sampleRate, pas=sr0>30000?2:1, sr=sr0/pas, n=(tampon.length/pas)|0;
+  if(!hX || hX.length!==n){ hX=new Float32Array(n); hD=new Float32Array(n); }
+  const x=hX, d=hD; let e=0;
+  for(let i=0;i<n;i++){ const v=pas===2?(tampon[2*i]+tampon[2*i+1])/2:tampon[i]; x[i]=v; e+=v*v; }
+  niveau=Math.sqrt(e/n); if(niveau<0.008) return 0;
+  const tMin=Math.floor(sr/1100), tMax=Math.min(n>>1, Math.ceil(sr/120));
+  for(let t=0;t<=tMax;t++){ let a=0, m=0; for(let i=0;i<n-t;i++){ const u=x[i], w=x[i+t]; a+=u*w; m+=u*u+w*w; } d[t]=m>0?2*a/m:0; }
+  let t=1; while(t<tMax && d[t]>0) t++;          // on quitte le premier lobe (décalage 0)
+  const pics=[];
+  while(t<tMax){ if(d[t]>0){ let b=t; while(t<tMax && d[t]>0){ if(d[t]>d[b]) b=t; t++; } if(b>=tMin) pics.push(b); } else t++; }
+  if(!pics.length) return 0;
+  let max=0; for(const q of pics) if(d[q]>max) max=d[q];
+  if(max<0.8) return 0;                           // pas assez « musical » : ce n'est pas une note
+  const q=pics.find(k=>d[k]>=0.93*max), y0=d[q-1], y1=d[q], y2=d[Math.min(q+1,tMax)], dd=(y0-y2)/(2*(y0-2*y1+y2)||1);
+  return sr/(q+(isFinite(dd)&&Math.abs(dd)<1?dd:0));
+}
+function attendNote(){
+  if(!enLecture || !modeMicro) return;
+  const ev=evenements[position]; const zone=document.getElementById("micro");
+  if(!ev){ arrete(); zone.textContent="Bravo, brano finito!"; return; }
+  if(ev.silence || ev.lie){ setTimeout(()=>{ avance(); attendNote(); }, ev.silence? ev.duree*secParNoire()*1000 : 0); return; }
+  const f=hauteur();
+  if(f>0){
+    const joueEcrit = 69+12*Math.log2(f/440)-TRANSPO;   // ce que tu joues, traduit en note écrite
+    const ecart = joueEcrit-ev.midi, ecartClasse=((Math.round(ecart)%12)+12)%12;
+    let txt="stai suonando: "+NOMS[((Math.round(joueEcrit)%12)+12)%12];
+    if(Math.abs(ecart)<0.5){ txt+=" ✔"; if(!bonDepuis) bonDepuis=performance.now(); }
+    else { bonDepuis=0; txt+= ecartClasse===0 ? (ecart>0?" (nota giusta, ottava troppo alta)":" (nota giusta, ottava troppo bassa)")
+                                             : (ecart>0?" — troppo alto":" — troppo basso"); }
+    zone.textContent=txt;
+  } else { bonDepuis=0; zone.textContent="ascolto… suona "+document.getElementById("nomNote").textContent; }
+  if(bonDepuis && performance.now()-bonDepuis>250){   // note tenue juste 1/4 de seconde : on passe
+    bonDepuis=0; document.getElementById("nomNote").classList.add("juste"); marque("reussie");
+    setTimeout(()=>{ avance(); attendNote(); }, 250); return;
+  }
+  requestAnimationFrame(attendNote);
+}
+
+// ---------- évaluation dans une fenêtre : 1) bouton Évaluer  2) choix des mesures  3) la fenêtre s'ouvre et écoute ----------
+let fluxMicro=null, sourceCourante=null, ecoute=null, E={}, EV=null, osmd2=null, enreg=null, evalAudio=null, jetonEval=0;
+const evalMsg=t=>document.getElementById("evalMsg").innerHTML=t||"";
+const nomMes=()=>selDeb===selFin?"battuta "+(selDeb+1):"battute "+(selDeb+1)+"-"+(selFin+1);
+function videSel(){ selDeb=selFin=null; dessineSel(); document.getElementById("micro").textContent="Selezione tolta. Scegli una battuta."; }
+const nbMesures=()=>osmd && osmd.Sheet ? osmd.Sheet.SourceMeasures.length : 0;
+function choixMsg(t, err){ const d=document.getElementById("evalChoixMsg"); d.textContent=t||""; d.className=err?"err":""; }
+// cadre vert « de la mesure … à la mesure … » : toujours d'accord avec la sélection à l'écran. Numéro tapé = numéro imprimé sur la partition = index + 1, bornes incluses.
+function montreGo(garde){ const c=document.getElementById("evalChoix"); c.hidden=!modeEval || !document.getElementById("evalModal").hidden; if(c.hidden) return;
+  const de=document.getElementById("evalDe"), a=document.getElementById("evalA"), n=nbMesures(); de.max=a.max=n;
+  if(!garde){ de.value=selDeb==null?"":selDeb+1; a.value=selDeb==null?"":selFin+1; }
+  document.getElementById("evalGo").disabled=selDeb==null; document.getElementById("evalVide").disabled=selDeb==null;
+  document.getElementById("evalGo").textContent=selDeb==null?"🎯 Valuta":(selDeb===selFin?"🎯 Valuta la ":"🎯 Valuta le ")+nomMes();
+  if(!garde) choixMsg(selDeb==null?"Clicca sullo spartito o scrivi i numeri (il brano ha "+n+" battute).":selDeb===selFin?"1 battuta scelta.":(selFin-selDeb+1)+" battute scelte, da "+(selDeb+1)+" a "+(selFin+1)+" comprese."); }
+function litCases(fin){ const vd=document.getElementById("evalDe").value.trim(), va=document.getElementById("evalA").value.trim(), n=nbMesures();
+  if(!vd && !va){ if(selDeb!=null) videSel(); montreGo(); return; }
+  let d=Number(vd||va), f=Number(va||vd);
+  if(!Number.isInteger(d) || !Number.isInteger(f) || d<1 || f<1 || d>n || f>n){ montreGo(true); choixMsg("Scrivi numeri interi tra 1 e "+n+" (questo brano ha "+n+" battute).", true); document.getElementById("evalGo").disabled=true; return; }
+  if(d>f){ const x=d; d=f; f=x; }
+  choisitMesures(d-1, f-1); montreGo(true);
+  if(fin && vd && va){ document.getElementById("evalDe").value=d; document.getElementById("evalA").value=f; }   // une case laissée vide reste vide : on ne la remplit pas à la place de l'owner
+  choixMsg(d===f?"Battuta "+d+" soltanto.":"Battute "+d+" a "+f+" comprises ("+(f-d+1)+" battute).");
+  const r=document.querySelector(".mesSel"); if(r && r.scrollIntoView) r.scrollIntoView({block:"center", behavior:"smooth"}); }
+for(const id of ["evalDe","evalA"]){ const e=document.getElementById(id); e.oninput=()=>litCases(false); e.onchange=()=>litCases(true);
+  e.onkeydown=k=>{ if(k.key==="Enter"){ litCases(true); if(!document.getElementById("evalGo").disabled) ouvreEval(); } }; }
+document.getElementById("evalVide").onclick=()=>{ videSel(); montreGo(); };
+function stopEvalSons(){ jetonEval++; coupeSons(); if(evalAudio){ try{ evalAudio.pause(); }catch(e){} evalAudio=null; } document.querySelectorAll(".zoneNote.joue").forEach(z=>z.classList.remove("joue")); }
+async function ouvreEval(){
+  if(selDeb==null){ document.getElementById("micro").textContent="🎯 Scegli prima una battuta: cliccaci sopra, o scrivi il suo numero nel riquadro verde."; return; }
+  arrete(); arreteLibre(); stopEvalSons(); clearInterval(ecoute);
+  document.getElementById("evalModal").hidden=false; document.getElementById("evalChoix").hidden=true;
+  document.getElementById("evalTitre").textContent=nomMes(); document.getElementById("evalBpm").value=tempoBpm; document.getElementById("evalNote").innerHTML=""; evalMsg("Preparazione…");
+  const hote=document.getElementById("evalPartition"); hote.innerHTML="";
+  osmd2=new opensheetmusicdisplay.OpenSheetMusicDisplay(hote,{autoResize:false, drawTitle:false, drawSubtitle:false, drawComposer:false, drawPartNames:false,
+    drawFromMeasureNumber:selDeb+1, drawUpToMeasureNumber:selFin+1});
+  let inst2=null;
+  try{ await osmd2.load(sourceCourante); const I2=osmd2.Sheet.Instruments||[]; if(monInst && I2.length>1){ inst2=I2[maPartie]; I2.forEach((I,k)=>{ if(k!==maPartie) I.Visible=false; }); }
+    osmd2.zoom=1.2; osmd2.render(); }catch(err){ evalMsg("Impossibile mostrare queste battute: "+err); return; }
+  // éléments des notes dans la fenêtre, dans le même ordre que evenements
+  const vus=[]; try{ const c=osmd2.cursor; c.hidden=true; c.reset(); let garde=0;
+    while(!c.Iterator.EndReached && garde++<30000){ const mi=c.Iterator.CurrentMeasureIndex; if(mi>selFin) break;
+      const aMoi2=ve=>{ try{ return !inst2 || ve.ParentVoice.Parent===inst2; }catch(e){ return true; } };
+      const ves=(c.Iterator.CurrentVoiceEntries||[]).filter(aMoi2);
+      if(mi>=selDeb && ves.length && ves[0].Notes.length){ let g=[]; try{ g=c.GNotesUnderCursor().filter(x=>{ try{ return aMoi2(x.sourceNote.ParentVoiceEntry); }catch(e){ return true; } }); }catch(e){} vus.push(g.map(x=>x.getSVGGElement && x.getSVGGElement()).filter(x=>x)); }
+      c.next(); } }catch(e){}
+  const idx=[]; evenements.forEach((ev,i)=>{ if(ev.mesure>=selDeb && ev.mesure<=selFin) idx.push(i); });
+  const liste=[]; idx.forEach((i,j)=>{ const ev=evenements[i]; if(!ev.silence && !ev.lie) liste.push({i, ev, els:vus[j]||[]}); });
+  EV={liste, idx, k:0, res:[], fini:false, url:null, tRec:0};
+  // une zone cliquable par note, avec la place de l'icône ✔ / ✘ au-dessus
+  const rh=hote.getBoundingClientRect();
+  liste.forEach((it,k)=>{ if(!it.els.length) return; let x1=1e9,y1=1e9,x2=-1e9,y2=-1e9;
+    for(const el of it.els){ const r=el.getBoundingClientRect(); x1=Math.min(x1,r.left); y1=Math.min(y1,r.top); x2=Math.max(x2,r.right); y2=Math.max(y2,r.bottom); }
+    const z=document.createElement("div"); z.className="zoneNote"; z.style.cssText=`left:${x1-rh.left-7}px;top:${y1-rh.top-8}px;width:${x2-x1+14}px;height:${y2-y1+16}px`;
+    z.innerHTML='<span class="icone"></span>'; z.onclick=()=>entendre(k); hote.appendChild(z); it.zone=z; });
+  demarreEcoute();
+}
+let sourdJusqu=0;
+// clic du métronome pendant l'évaluation : un souffle très court (bruit), sans hauteur, pour que le micro ne le prenne jamais pour une note
+function clicBruit(fort){ const a=audio(), t=a.currentTime;
+  if(!bruitBuf){ bruitBuf=a.createBuffer(1,a.sampleRate*0.5,a.sampleRate); const d=bruitBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; }
+  const src=a.createBufferSource(), f=a.createBiquadFilter(), g=a.createGain(); src.buffer=bruitBuf; f.type="highpass"; f.frequency.value=fort?5000:3500;
+  g.gain.setValueAtTime(fort?0.9:0.5,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.045); src.connect(f).connect(g).connect(a.destination); src.start(t); src.stop(t+0.06); }
+// un battement du métronome de la fenêtre : le point clignote toujours, le clic ne sonne que si « l'entendre » est coché
+function batEval(fort){ if(coche("evalMetroSon")) clicBruit(fort); const p=document.getElementById("evalBat"); p.className=fort?"bat fort":"bat"; setTimeout(()=>{ p.className=""; }, 110); }
+function stopMetroEval(){ if(EV){ clearTimeout(EV.metro); EV.metro=null; } }
+function metroEval(tProchain, b){ const ev=EV, tpm=tempsForts();
+  ev.metro=setTimeout(()=>{ if(EV!==ev || ev.fini) return; batEval(((b%tpm)+tpm)%tpm===0); metroEval(tProchain+60000/tempoBpm*battue(), b+1); }, Math.max(0,tProchain-performance.now())); }
+function demarreEcoute(){
+  if(!EV) return; stopEvalSons(); clearInterval(ecoute); stopMetroEval();
+  if(enreg && enreg.state!=="inactive"){ try{ enreg.onstop=null; enreg.stop(); }catch(e){} }
+  if(EV.url){ try{ URL.revokeObjectURL(EV.url); }catch(e){} }
+  EV.k=0; EV.res=[]; EV.fini=false; EV.url=null; EV.t0=null; EV.tempoOn=coche("evalTempoOn");
+  EV.arme=false; EV.calme=0; EV.tPret=performance.now()+450;   // on attend un court silence avant d'écouter : le son d'avant (dernière note, clic de souris, réécoute) n'est pas jugé
+  E={cour:null, cand:null, candN:0, muet:0, pic:0, creux:false};
+  for(const it of EV.liste){ for(const el of it.els) el.classList.remove("ok","ko","rien"); if(it.zone){ it.zone.classList.remove("zok","zko","zta","attendue","joue"); it.zone.firstChild.textContent=""; } }
+  if(EV.liste[0] && EV.liste[0].zone) EV.liste[0].zone.classList.add("attendue");
+  document.getElementById("evalNote").innerHTML=""; audio().resume();
+  for(const id of ["evalMoi","evalModele","evalDeux"]) document.getElementById(id).disabled=true; document.getElementById("evalFin").disabled=false;
+  try{ const morceaux=[], r=new MediaRecorder(fluxMicro), ev=EV; enreg=r; r.ondataavailable=e=>{ if(e.data.size) morceaux.push(e.data); };
+    r.onstop=()=>{ if(EV===ev && ev.fini) ev.url=URL.createObjectURL(new Blob(morceaux,{type:r.mimeType})); }; EV.tRec=performance.now(); r.start(); }catch(e){ enreg=null; }
+  if(coche("evalMetro") && !EV.tempoOn) metroEval(performance.now()+300, 0);
+  ecoute=setInterval(ecouteTic, 30);
+  evalMsg("Un momento…");
+}
+function ecouteTic(){
+  if(!EV || EV.fini){ clearInterval(ecoute); return; }
+  const t=performance.now(); if(t<sourdJusqu) return;
+  const f=hauteur(), r=niveau;
+  if(!EV.arme){ if(t>=EV.tPret){ if(!(f>0)) EV.calme++; else EV.calme=0; if(EV.calme>=2 || t>EV.tPret+3000){ EV.arme=true;
+      evalMsg("🎷 Ti ascolto: suona le "+EV.liste.length+" note"+(EV.tempoOn?" a "+tempoBpm+" alla semiminima. Il cronometro parte sulla tua prima nota.":" con il tuo ritmo (il tempo non è giudicato).")); } } return; }
+  if(!(f>0)){ if(E.cour!=null) E.creux=true; if(++E.muet>=3) E.cour=null; E.cand=null; return; }
+  E.muet=0; const n=Math.round(69+12*Math.log2(f/440)-TRANSPO);   // note ÉCRITE jouée
+  if(E.cour===n){                                   // même note : nouvelle seulement si elle est réattaquée (coup de langue)
+    if(r>E.pic) E.pic=r;
+    if(r<0.4*E.pic) E.creux=true;
+    else if(E.creux && r>0.6*E.pic){ E.creux=false; E.pic=r; juge(n); }
+    E.cand=null; return; }
+  if(E.cand===n) E.candN++; else { E.cand=n; E.candN=1; }
+  if(E.candN>=2){ E.cour=n; E.pic=r; E.creux=false; E.cand=null; juge(n); }   // note stable ~60 ms
+}
+// tolérance du tempo : un quart de temps, jamais moins de 0,11 s ni plus de 0,22 s
+const tolTempo=()=>Math.max(110, Math.min(220, 0.25*60000/tempoBpm));
+function juge(n){
+  if(!EV || EV.fini) return; const it=EV.liste[EV.k]; if(!it) return; const t=performance.now(), bonne=n===it.ev.midi;
+  let ecart=0;
+  if(EV.tempoOn){
+    if(EV.k===0){ EV.t0=t;        // le chrono part sur la première note ; le métronome s'aligne sur elle
+      if(coche("evalMetro")){ const d0=it.ev.debut||0, B=battue(), b=Math.floor(d0/B+1e-6)+1; metroEval(t-70+(b*B-d0)*60000/tempoBpm, b); } }
+    else { const temps=evenements.slice(EV.liste[0].i, it.i).reduce((s,e)=>s+e.duree,0); ecart=t-EV.t0-temps*60000/tempoBpm; }
+  }
+  const aLHeure=Math.abs(ecart)<=tolTempo(), etat=!bonne?"ko":aLHeure?"ok":"tard";
+  for(const el of it.els) el.classList.add(etat==="tard"?"rien":etat);
+  if(it.zone){ it.zone.classList.remove("attendue"); it.zone.classList.add(etat==="ok"?"zok":etat==="ko"?"zko":"zta"); it.zone.firstChild.textContent=etat==="ok"?"✔":etat==="ko"?"✘":"⏱"; }
+  EV.res.push({etat, joue:n, t, ecart}); EV.k++;
+  const nom=NOMS[((n%12)+12)%12], sec=(Math.abs(ecart)/1000).toFixed(1).replace(".",",");
+  evalMsg(etat==="ok" ? "✔ "+nom+" : giusto" : etat==="tard" ? "⏱ "+nom+": nota giusta, ma "+sec+" s troppo "+(ecart>0?"tardi":"presto")
+        : "✘ hai suonato "+nom+", ci voleva "+NOMS[it.ev.midi%12]+((n-it.ev.midi)%12===0?" (ottava sbagliata)":""));
+  const sv=EV.liste[EV.k]; if(sv){ if(sv.zone){ sv.zone.classList.add("attendue"); sv.zone.scrollIntoView({block:"nearest"}); } } else { const ev=EV; setTimeout(()=>{ if(EV===ev) finEval(); }, 500); }
+}
+// NOTE SUR 20
+//   tempo non jugé : 20 × notes justes / notes à jouer
+//   tempo jugé     : 20 × notes justes ET à l'heure / notes à jouer. L'heure prévue de chaque note est comptée depuis la première note jouée,
+//                    au tempo choisi ; tolérance = un quart de temps (entre 0,11 s et 0,22 s). Une note non jouée compte comme fausse.
+function finEval(){
+  if(!EV || EV.fini) return; EV.fini=true; clearInterval(ecoute); stopMetroEval(); if(enreg && enreg.state!=="inactive") try{ enreg.stop(); }catch(e){}
+  document.querySelectorAll(".zoneNote.attendue").forEach(z=>z.classList.remove("attendue"));
+  const R=EV.res, tot=EV.liste.length, nb=k=>R.filter(r=>r.etat===k).length, ok=nb("ok"), note=Math.round(2*20*(tot?ok/tot:0))/2;
+  const manque=tot-R.length, tol=(tolTempo()/1000).toFixed(2).replace(".",",");
+  document.getElementById("evalNote").innerHTML=`<span class="grand">${String(note).replace(".",",")} / 20</span><br>`+
+    (EV.tempoOn ? `<b>${ok} note giuste e a tempo su ${tot}</b> · ✘ sbagliate: ${nb("ko")} · ⏱ giuste ma fuori tempo: ${nb("tard")}`+(manque?` · non suonate: ${manque}`:"")+
+        `<br><small>Calcolo: 20 × (note giuste e a tempo ÷ note da suonare). Tempo ${tempoBpm} alla semiminima, contato dalla tua prima nota; tolleranza ± ${tol} s.</small>`
+      : `<b>${ok} note giuste su ${tot}</b> · ✘ fausses : ${nb("ko")}`+(manque?` · non suonate: ${manque}`:"")+
+        `<br><small>Calcolo: 20 × (note giuste ÷ note da suonare). Il tempo non è giudicato: attiva «Giudica anche il tempo» per contarlo.</small>`);
+  evalMsg(R.some(r=>r.etat!=="ok")?"Finito. Clicca su una nota per sentire la nota giusta.":"Finito.");
+  for(const id of ["evalMoi","evalModele","evalDeux"]) document.getElementById(id).disabled=false; document.getElementById("evalFin").disabled=true;
+}
+function entendre(k){ const it=EV.liste[k], r=EV.res[k]; stopEvalSons(); joueSon(it.ev.midi, 1.1, true);
+  const bon=NOMS[it.ev.midi%12]+(Math.floor(it.ev.midi/12)-1);
+  evalMsg("🔊 Battuta "+(it.ev.mesure+1)+": la nota giusta è <b>"+bon+"</b>"+(!r?"": r.etat==="ok"?" — l'hai suonata giusta ✔"
+    : r.etat==="tard"?" — l'hai suonata giusta, ma "+(Math.abs(r.ecart)/1000).toFixed(1).replace(".",",")+" s troppo "+(r.ecart>0?"tardi":"presto")+" ⏱" : " — hai suonato "+NOMS[((r.joue%12)+12)%12]+" ✘"));
+  document.getElementById("evalDoigteNom").textContent=bon;
+  (FLUTE?dessineFlute:dessineDoigte)(it.ev.midi, document.getElementById("evalDoigte"), document.getElementById("evalDoigteInfo")); }
+function jouerMoi(){ return new Promise(fin=>{ stopEvalSons(); if(!EV.url){ evalMsg("Nessuna registrazione disponibile."); fin(false); return; }
+  const a=evalAudio=new Audio(EV.url), dep=EV.res.length?Math.max(0,(EV.res[0].t-EV.tRec)/1000-0.5):0;
+  a.onloadedmetadata=()=>{ try{ a.currentTime=dep; }catch(e){} }; a.onended=()=>fin(evalAudio===a); a.onerror=()=>fin(false);
+  evalMsg("▶ La tua registrazione…"); a.play().catch(()=>fin(false)); }); }
+// avant=true : écoute des mesures AVANT de jouer. Le micro est mis en pause pendant le modèle, puis l'écoute repart de zéro.
+async function jouerModele(avant){ const evA=EV, finiAvant=EV.fini; if(avant){ clearInterval(ecoute); stopMetroEval(); }
+  stopEvalSons(); const moi=jetonEval; evalMsg(avant?"🎧 Ascolta le battute. Ti ascolterò subito dopo…":"▶ Il modello: quello che bisognava sentire…"); await audio().resume();
+  if(coche("evalMetro") && EV.idx.length){ const d0=evenements[EV.idx[0]].debut||0, tpm=tempsForts(), B=battue(), t0=performance.now(); let b=Math.ceil(d0/B-1e-6);   // métronome pendant le modèle, calé sur les temps
+    const tic=()=>{ if(moi!==jetonEval) return; batEval(((b%tpm)+tpm)%tpm===0); b++; setTimeout(tic, Math.max(0, t0+(b*B-d0)*secParNoire()*1000-performance.now())); };
+    setTimeout(tic, Math.max(0,(b*B-d0)*secParNoire()*1000)); }
+  for(const i of EV.idx){ if(moi!==jetonEval) return; const ev=evenements[i], sec=ev.duree*secParNoire(), it=EV.liste.find(x=>x.i===i);
+    document.querySelectorAll(".zoneNote.joue").forEach(z=>z.classList.remove("joue")); if(it && it.zone) it.zone.classList.add("joue");
+    if(!ev.silence && !ev.lie) joueSon(ev.midi, sec*evenementsLies(i), true);
+    await new Promise(r=>setTimeout(r, sec*1000)); }
+  if(moi===jetonEval){ document.querySelectorAll(".zoneNote.joue").forEach(z=>z.classList.remove("joue")); jetonEval++; evalMsg("Modello finito.");
+    if(avant && EV===evA && (finiAvant || !EV.fini) && !document.getElementById("evalModal").hidden) demarreEcoute(); } }
+document.getElementById("evalAvant").onclick=()=>jouerModele(true);
+{ const e=document.getElementById("evalMetroSon"); try{ e.checked=localStorage.getItem("evalMetroSon")!=="0"; }catch(x){} e.onchange=()=>{ try{ localStorage.setItem("evalMetroSon",e.checked?"1":"0"); }catch(x){} }; }
+document.getElementById("evalMoi").onclick=()=>jouerMoi();
+document.getElementById("evalModele").onclick=()=>jouerModele();
+document.getElementById("evalDeux").onclick=async()=>{ if(await jouerMoi()) jouerModele(); };
+document.getElementById("evalRefaire").onclick=()=>demarreEcoute();
+{ const relance=()=>{ if(EV && !document.getElementById("evalModal").hidden) demarreEcoute(); };
+  for(const id of ["evalTempoOn","evalMetro"]){ const e=document.getElementById(id); try{ e.checked=localStorage.getItem(id)==="1"; }catch(x){}
+    e.onchange=()=>{ try{ localStorage.setItem(id,e.checked?"1":"0"); }catch(x){} relance(); }; }
+  const regle=v=>{ regleBpm(v); document.getElementById("evalBpm").value=tempoBpm; relance(); };
+  document.getElementById("evalBpm").onchange=e=>regle(+e.target.value);
+  document.getElementById("evMoins").onclick=()=>regle(tempoBpm-1); document.getElementById("evPlus").onclick=()=>regle(tempoBpm+1); }
+document.getElementById("evalFin").onclick=()=>finEval();
+document.getElementById("evalGo").onclick=()=>ouvreEval();
+document.getElementById("evalFermer").onclick=()=>{ stopMetroEval(); if(EV) EV.fini=true; clearInterval(ecoute); stopEvalSons(); if(enreg && enreg.state!=="inactive") try{ enreg.stop(); }catch(e){}
+  document.getElementById("evalModal").hidden=true; montreGo(); };
+document.getElementById("evalBtn").onclick=async e=>{
+  if(!modeEval && !analyseur){ try{ await ouvreMicro(); }catch(err){ msg("Microfono rifiutato o assente: "+err); return; } }
+  if(!modeEval && modeMicro) document.getElementById("micBtn").click();
+  arrete(); modeEval=!modeEval; e.target.classList.toggle("actif",modeEval);
+  e.target.textContent=modeEval?"🎯 Valutazione: esci":"🎯 Valuta come suono";
+  document.getElementById("micro").textContent=modeEval?"🎯 Scegli le battute da suonare: clicca su una battuta, poi su un'altra per prendere tutto quello che c'è in mezzo; riclicca su una battuta scelta per togliere tutto. Oppure scrivi i numeri nel riquadro verde in basso.":"";
+  montreGo(); afficheCourante();
+};
+// ---------- boutons ----------
+// écran étroit : les trois commandes utiles en jouant passent dans la barre du bas ; elles reviennent à leur place sur grand écran
+{ const mq=matchMedia("(max-width: 900px)"), barre=document.getElementById("barreJeu"), lire0=document.getElementById("lire"), ml=document.getElementById("metroLab"), fl=document.getElementById("fondLab");
+  const place=()=>{ if(mq.matches){ barre.append(lire0,ml,fl); fl.classList.add("bascule"); } else { document.getElementById("metroBloc").before(lire0); document.getElementById("metroBloc").prepend(ml); document.getElementById("fondBloc").prepend(fl); fl.classList.remove("bascule"); } };
+  place(); mq.addEventListener("change",place); }
+document.getElementById("lire").onclick=()=>{ if(enLecture) arrete(); else lire(); };   // un seul bouton : Lire ⇄ Pause
+document.getElementById("debut").onclick=()=>{ arrete(); selection=0; allerA(0); };
+document.getElementById("reprise").onclick=()=>{ arrete(); allerA(selection); lire(); };
+document.getElementById("tempo").oninput=e=>regleBpm(bpm*e.target.value/100);
+document.getElementById("bpmVal").onchange=e=>regleBpm(+e.target.value);
+{ const mem=(id,def)=>{ const e=document.getElementById(id), cle="fond-"+id; let v=null; try{ v=localStorage.getItem(cle); }catch(x){}
+    if(e.type==="checkbox"){ e.checked = v===null?def:v==="1"; } else if(v) e.value=v;
+    e.addEventListener("change",()=>{ try{ localStorage.setItem(cle, e.type==="checkbox"?(e.checked?"1":"0"):e.value); }catch(x){} }); };
+  if(!FSTYLES){ const o=document.querySelector('#style option[value="auto"]'); if(o) o.remove(); }
+  mem("fond",!!FOND); mem("style"); if(FSTYLES) document.getElementById("style").value="auto"; mem("fBat",true); mem("fBas",true); mem("fAcc",true);
+  if(!FOND) for(const id of ["fBas","fAcc"]){ const e=document.getElementById(id); e.checked=false; e.disabled=true; e.parentElement.title="accordi non noti per questo brano: solo batteria"; e.parentElement.style.opacity=.45; }
+  document.getElementById("fondVol").oninput=()=>Fond.regle();
+  for(const id of ["fBat","fBas","fAcc"]) document.getElementById(id).addEventListener("change",()=>Fond.regle());
+  for(const id of ["fond","style"]) document.getElementById(id).addEventListener("change",()=>{ if(!enLecture) return; if(id==="fond" && !coche("fond")) Fond.coupe(); prepareSons(); }); }
+document.getElementById("tMoins").onclick=()=>regleBpm(tempoBpm-1);
+document.getElementById("tPlus").onclick=()=>regleBpm(tempoBpm+1);
+document.getElementById("fondSeul").onclick=()=>{ if(enLecture && sansMelodie){ arrete(); return; }
+  if(modeEval){ msg("Esci prima dalla modalità valutazione per avviare l'accompagnamento."); return; }
+  if(modeMicro) document.getElementById("micBtn").click();
+  if(!Object.keys(autres).length){ const f=document.getElementById("fond"); if(!f.checked) f.click(); }   // partition à plusieurs instruments : ce sont eux l'accompagnement
+  lire(true); };
+document.getElementById("metroBtn").onclick=()=>{ if(metroLibre) arreteLibre(); else { if(enLecture) arrete(); demarreLibre(); } };
+{ const m=document.getElementById("metronome"), v=document.getElementById("metroVol"), garde=(c,x)=>{ try{ localStorage.setItem(c,x); }catch(e){} };
+  try{ m.checked=localStorage.getItem("metro-son")==="1"; v.value=localStorage.getItem("metro-vol")||60; }catch(e){}
+  m.onchange=()=>{ garde("metro-son",m.checked?"1":"0"); audio().resume(); regleMetro(); majMetroBtn(); if(m.checked && !enLecture && !metroLibre) clic(true); };   // à l'arrêt : un clic pour dire « il est mis »
+  v.onchange=()=>{ garde("metro-vol",v.value); if(!enLecture && !metroLibre) clic(true); }; majMetroBtn(); }
+document.getElementById("micBtn").onclick=async e=>{
+  if(modeEval) document.getElementById('evalBtn').click();
+  if(!modeMicro && !analyseur){ try{ await ouvreMicro(); }catch(err){ msg("Microfono rifiutato o assente: "+err); return; } }
+  modeMicro=!modeMicro; e.target.classList.toggle("actif",modeMicro);
+  document.getElementById("micro").textContent=modeMicro?"Modalità microfono: premi ▶ Suona, poi suona ogni nota.":"";
+};
+document.getElementById("fichier").onchange=e=>{ const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader(); r.onload=()=>charge(f.name.endsWith(".mxl")? r.result : new TextDecoder().decode(r.result));
+  r.readAsArrayBuffer(f); };
+// barre espace = lire / arrêter
+document.addEventListener("keydown",e=>{ if(e.code==="Space" && e.target.tagName!=="INPUT"){ e.preventDefault(); enLecture?arrete():lire(); }});
+// partition passée dans l'adresse : assistant.html?f=../partitions/xxx.musicxml
+const f=new URLSearchParams(location.search).get("f");
+// dans le site (file://) : assistant.html?p=<nom de la partition>, lue depuis partitions.js
+const pSite=new URLSearchParams(location.search).get("p");
+blocSections();
+if(pSite && window.PARTITIONS && PARTITIONS[pSite]) charge(PARTITIONS[pSite]);
+else if(f) charge(f); else msg("Apri uno spartito con il pulsante 📂, oppure avvia «assistant.bat il_mio_spartito.pdf».");
+</script>
+</body>
+</html>

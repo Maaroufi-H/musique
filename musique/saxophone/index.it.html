@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sax contralto</title>
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/hub.css">
+<style>
+  .piece { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-top: 16px; }
+  .piece-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+  .piece h3 { margin: 0; font-size: 20px; }
+  .meta { color: var(--muted); font-size: 14px; }
+  .versions { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 12px; }
+  .version { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+  .version b { font-size: 15px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }
+  .btn { display: inline-block; padding: 6px 12px; border-radius: 8px; font-size: 14px; font-weight: 600; text-decoration: none; border: 1px solid var(--accent); }
+  .btn.main { background: var(--accent); color: #fff; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn.main { color: #1b120c; } }
+  .btn.alt { color: var(--accent); background: transparent; }
+  details.pdf summary { cursor: pointer; color: var(--accent); font-weight: 600; margin-top: 12px; }
+  details.pdf embed { width: 100%; height: 75vh; border: 1px solid var(--line); border-radius: 10px; margin-top: 8px; background: #fff; }
+  .info { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .box { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .box h3 { margin: 0 0 6px; font-size: 16px; }
+  .box p, .box ul { margin: 4px 0; }
+  .box ul { padding-left: 18px; }
+  code { background: var(--accent-soft); color: var(--accent); padding: 0 4px; border-radius: 4px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header class="site-bar"><div class="in">
+  <a class="home" href="../../index.html">Il mio <span>sito</span></a>
+  <nav><a href="../index.html" aria-current="true">Musica</a></nav>
+  <span class="crumbs"> › <a href="../index.html">Musica</a> › Sax contralto</span>
+</div></header>
+
+<main class="wrap">
+  <h1>Sax contralto in Mi♭</h1>
+  <a class="langue" style="display:inline-block;padding:4px 12px;border:1px solid currentColor;border-radius:999px;font-size:14px;font-weight:600;text-decoration:none;vertical-align:middle;margin:0 0 10px" hreflang="fr" lang="fr" href="index.html">Français</a>
+  <p class="lead">Melodie trasposte per il sax contralto, con il nome scritto sotto ogni nota. Per ogni brano: lo spartito in PDF, il file MusicXML (da aprire in MuseScore 4) e l'assistente che suona lo spartito e mostra la diteggiatura di ogni nota.</p>
+
+  <div class="info">
+    <div class="box">
+      <h3>Perché lo spartito non è nella tonalità del disco</h3>
+      <p>Il sax contralto è uno strumento <b>in Mi♭</b> : quando suoni un Do scritto, si sente un Mi♭. Per suonare come il pianoforte, lo spartito del sax è quindi scritto una sesta maggiore più in alto (o una terza minore più in basso).</p>
+      <p>Le versioni «senza alterazioni» sono spostate di un tono per arrivare al Do maggiore scritto: più facili da leggere, ma non intonate con la registrazione.</p>
+    </div>
+    <div class="box">
+      <h3>L'assistente</h3>
+      <ul>
+        <li><b>▶ Suona</b> (o barra spaziatrice): conto iniziale, poi la nota in corso lampeggia in arancione. Il nome e la diteggiatura appaiono di lato.</li>
+        <li><b>🎤 Modalità microfono</b> : lo spartito aspetta che tu suoni la nota giusta, poi va avanti. Ti dice se sei troppo alto, troppo basso o all'ottava sbagliata.</li>
+        <li>Il cursore <b>Velocità</b> rallenta l'esecuzione: comincia dal 50 %.</li>
+        <li><b>Clic su una nota</b> : l'esecuzione parte da quella nota. Clic accanto alle note: dall'inizio della battuta. <b>⏸ Pausa</b> si ferma lì, <b>▶ Suona</b> riparte da lì, <b>⟲ Dalla selezione</b> torna alla nota cliccata.</li>
+      </ul>
+    </div>
+  </div>
+
+  <p><a class="btn main" href="doigtes.it.html">🎷 Tutte le diteggiature del sax contralto (schemi)</a></p>
+  <p><a class="btn alt" href="MonSaxophone_telephone.html" download>📱 Tutta la sezione Sassofono in un solo file (circa 5,5 MB, per il telefono, in francese)</a>
+    <span class="meta">Elenco dei brani, assistente, accompagnamento, diteggiature e la pagina Gasba e zokra in un solo file HTML che funziona senza Internet. Per ora esiste solo in francese. Copialo sul telefono e aprilo con Chrome. I PDF non ci sono.</span></p>
+
+  <h2>Spartiti</h2>
+
+  <article class="piece" id="douce-nuit">
+    <div class="piece-head">
+      <div><h3>Astro del ciel (Silent Night, Holy Night)</h3><div class="meta">Franz Xaver Gruber (1818, pubblico dominio) · ricopiata il 09/12/2026 dal mio foglio di lezione (arr. M.A. Caux) · 🎹 base musicale con gli accordi</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Come sul foglio: Sol maggiore scritto, un diesis (Fa#)</b>
+        <span class="meta">2 battute di pausa poi 12 battute in 6/8, Andante (croma = 76), da Sol4 a Do6. Si battono due tempi per battuta, ognuno vale tre crome. Stesso ritmo del foglio: croma puntata, semicroma, croma. Il nome delle note è scritto sotto il rigo. Gli accordi non sono sul foglio: li ho aggiunti per l'accompagnamento.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=douce_nuit_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/douce_nuit_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/douce_nuit_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <article class="piece" id="tears">
+    <div class="piece-head">
+      <div><h3>As Tears Go By</h3><div class="meta">Jagger / Richards / Oldham · ricopiato il 16/12/2026 da un arrangiamento per pianoforte principiante visibile su MuseScore.com</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Sax contralto: Do maggiore scritto, nessuna alterazione</b>
+        <span class="meta">57 battute in 4/4, ♩ = 104 (velocità scelta, non letta sulla fonte), da Fa4 a La5. Tre strofe, un piccolo interludio e il finale; l'introduzione del pianoforte è tolta. Melodia un po' semplificata rispetto al disco. Accompagnamento: solo batteria.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=as_tears_go_by_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/as_tears_go_by_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/as_tears_go_by_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <article class="piece" id="zorba">
+    <div class="piece-head">
+      <div><h3>Zorba il greco (Sirtaki)</h3><div class="meta">Mikis Theodorakis · ricopiato il 16/12/2026 da uno spartito melodia + accordi visibile su MuseScore.com</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Sax contralto: Sol maggiore scritto (1 diesis), sempre più veloce</b>
+        <span class="meta">71 battute in 4/4, da Fa♯4 a La5. Velocità: 84 (lento), 96, 112, 126, poi il finale in semicrome a 104. Alterazioni di passaggio: Do♯, La♯, Re♯, Fa bequadro. È tenuta solo la voce superiore; i ritornelli e il ritorno lento non sono scritti. Accompagnamento: solo batteria.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=zorba_the_greek_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/zorba_the_greek_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/zorba_the_greek_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <article class="piece" id="amore">
+    <div class="piece-head">
+      <div><h3>La canzone dell'amore perduto</h3><div class="meta">Fabrizio De André (melodia da Telemann) · ricopiata il 16/12/2026 da uno spartito per flauto visibile su MuseScore.com</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Sax contralto: Do maggiore scritto, nessuna alterazione</b>
+        <span class="meta">30 battute in 12/8, ♩. = 66 (velocità stimata), da Do4 a Sol5. Introduzione, strofa, ponte e tema, con un Do finale aggiunto. La fonte era in 4/4 con terzine: stessa musica, scritta in 12/8. Due Sol troppo gravi alzati di un'ottava. Accompagnamento: solo batteria.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=canzone_amore_perduto_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/canzone_amore_perduto_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/canzone_amore_perduto_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <article class="piece" id="serenade">
+    <div class="piece-head">
+      <div><h3>Mozart: Serenata «Gran Partita», 3° movimento, Adagio (primo minuto)</h3><div class="meta">W. A. Mozart, K. 361 (pubblico dominio) · ricopiata il 01/01/2027 dall'antica partitura d'orchestra Breitkopf, libera da diritti (<a href="https://imslp.org/wiki/Serenade_in_B-flat_major,_K.361/370a_(Mozart,_Wolfgang_Amadeus)" target="_blank" rel="noopener">IMSLP</a>)</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Sax contralto: prova sulle prime 11 battute, con violoncello e archi</b>
+        <span class="meta">11 battute in 4/4, ♩ = 34 (molto lento), Do maggiore scritto, da Si3 a Sol5. Tre battute di archi, poi il sax entra sul Sol lungo e suona uno dopo l'altro i soli dell'oboe, del clarinetto e del corno di bassetto, un'ottava sotto l'originale. La base suona tutte le altre voci di Mozart, nota per nota. Due caselle: «Violoncello» e «Gli altri archi». «Solo accompagnamento» per suonare tu. Battuta 7: l'ultimo La è suonato un'ottava sopra, perché la nota originale è troppo grave per il sax contralto.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=mozart_gran_partita_adagio_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/mozart_gran_partita_adagio_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/mozart_gran_partita_adagio_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <article class="piece" id="kyrie">
+    <div class="piece-head">
+      <div><h3>Mozart: Kyrie della Grande Messa in do minore (battute 47-71)</h3><div class="meta">W. A. Mozart, K. 427 (pubblico dominio) · ricopiato il 16/12/2026 da un arrangiamento per pianoforte visibile su MuseScore.com · finale allungato il 26/12/2026</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Versione 2 (01/01/2027): con il pianoforte del video, fino alla fine</b>
+        <span class="meta">63 battute in 4/4 (numerate da 33 a 95), ♩ = 58 come il video, da Si3 a Do6. Il vero pianoforte del video, nota per nota: una battuta di solo pianoforte, poi il tuo sax prende il posto del corno in tutto il «Christe», e suona poi la voce superiore del coro fino all'accordo finale. Tocca «Pianoforte del video» per sentirlo o toglierlo; «Solo accompagnamento» per suonare tu sopra. Il sax suona un'ottava sotto il corno. Trilli e note piccole tolti; le corone durano come nel video. Pianoforte: spartito di Olivier Mohsen, che lo offre sotto il suo video.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=mozart_kyrie_piano_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/mozart_kyrie_piano_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/mozart_kyrie_piano_sax_alto.musicxml" download>MusicXML</a>
+          <a class="btn alt" href="https://www.youtube.com/watch?v=kjZ8LOvjB2o" target="_blank" rel="noopener">Guarda il video</a>
+        </div>
+      </div>
+      <div class="version">
+        <b>Sax contralto: Do maggiore scritto, solo la voce superiore (versione del 26/12: il salto è sul Re, alla fine della battuta 68)</b>
+        <span class="meta">25 battute in 4/4 (numerate da 47 a 71 come sulla fonte), ♩ = 70, da Do4 a Fa5. La fonte è per pianoforte: ho tenuto la melodia superiore, una nota alla volta. Alterazioni di passaggio: Si♭, Do♯, Re♯, Fa♯, Sol♯. Abbellimenti e trilli tolti (battuta 70: sulla fonte la semibreve ha un trillo). Il brano ora arriva alla vera fine della frase: la discesa della battuta 68, il grande salto della battuta 69, la semibreve della battuta 70 e l'arrivo sul Do alla battuta 71. Un solo adattamento: alla fine della battuta 68 e all'inizio della 69, la fonte scende fino al La grave e poi al Sol grave, che il sax contralto non ha (la sua nota più grave è Si♭). Queste cinque note (Re Do Si La, poi Sol) sono quindi scritte un'ottava sopra: sono le stesse note, nella stessa discesa. Accompagnamento: solo batteria.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=mozart_kyrie_47_68_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/mozart_kyrie_47_68_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/mozart_kyrie_47_68_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+      <div class="version">
+        <b>Variante A (27/12/2026): il salto all'inizio della battuta 68</b>
+        <span class="meta">Stesso brano, stesse note: cambia solo la battuta 68. Dopo la piccola pausa si riparte un'ottava sopra (La, Do, La, Sol, Fa, La, Fa, Mi, Re, Fa, Mi), poi Re Do Si La e il Sol della battuta 69 si collegano senza strappi. Nota più alta: il Do acuto (portavoce).</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=mozart_kyrie_47_68_saut_debut_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/mozart_kyrie_47_68_saut_debut_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/mozart_kyrie_47_68_saut_debut_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+      <div class="version">
+        <b>Variante B (27/12/2026): discesa fino al Si grave</b>
+        <span class="meta">Stesso brano, stesse note: cambia solo la fine della battuta 68. Si scende Re, Do, Si nel grave (il Do e il Si gravi si suonano con i mignoli), poi si risale solo per il La e per il Sol della battuta 69, che il sax contralto non ha nel grave.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=mozart_kyrie_47_68_si_grave_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/mozart_kyrie_47_68_si_grave_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/mozart_kyrie_47_68_si_grave_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <article class="piece" id="medley2">
+    <div class="piece-head">
+      <div><h3>Medley italiano n° 2: Azzurro · Sapore di sale · Il ballo del mattone (con «guancia a guancia»)</h3><div class="meta">Per la tua esibizione · scritto il 01/01/2027 · 🎚 scegli tu l'accompagnamento di ogni canzone</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Sax contralto: 103 battute, tre canzoni di seguito</b>
+        <span class="meta">1) Azzurro, strofa e ritornello (♩ = 117), poi una battuta di silenzio per tutti (33) e una battuta in cui suona solo il pianoforte (34): dà il tempo di Sapore di sale. 2) Sapore di sale (slow in 12/8, ♩. = 72), poi respiri mentre il pianoforte lancia il twist (battute 51-53). 3) Il ballo del mattone come nel disco: strofa, «Lentamente, guancia a guancia», ultima strofa e finale (♩ = 181). Da Re4 a Si♭5. Nell'assistente, una riga «Accompagnamento di ogni canzone» ti fa scegliere per ognuna: come nel disco, un altro stile, solo batteria, o niente. La tua scelta resta memorizzata.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=medley_italien_2_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/medley_italien_2_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/medley_italien_2_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+      <div class="version">
+        <b>Con un pianista: spartito sax contralto + pianoforte</b>
+        <span class="meta">Stesso brano, stessa linea del sax, con una vera parte di pianoforte a due mani: marcia leggera per Azzurro, terzine per Sapore di sale, twist per Il ballo del mattone, accordi tenuti e dolci per «guancia a guancia». Tra una canzone e l'altra il pianoforte suona da solo e dà il tempo (battuta 34, poi 52 e 53) mentre il sax riprende fiato. Il pianista legge le sue note reali (le armature sono diverse, è normale); i nomi degli accordi sono scritti sopra perché possa variare. Nell'assistente senti il pianoforte e puoi toglierlo.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=medley_italien_2_sax_piano">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/medley_italien_2_sax_piano.pdf">PDF sax + pianoforte</a>
+          <a class="btn alt" href="partitions/it/medley_italien_2_piano_seul.pdf">PDF solo pianoforte (per il pianista)</a>
+          <a class="btn alt" href="partitions/it/medley_italien_2_sax_piano.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+  <article class="piece" id="medley">
+    <div class="piece-head">
+      <div><h3>Medley italiano: Azzurro · Sapore di sale · Il ballo del mattone</h3><div class="meta">Le tre canzoni di seguito in un solo spartito · scritto il 16/12/2026 · 🎹 accompagnamento «come nel disco» che cambia stile a ogni canzone</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Sax contralto: 92 battute, tre parti di seguito</b>
+        <span class="meta">Passaggi rifatti il 16/12/2026. 1) Azzurro, strofa e ritornello (sol minore poi sol maggiore, marcia a ♩ = 117); il Sol finale è tenuto. 2) Sapore di sale comincia su questo stesso Sol, ribattuto e tenuto mentre il ritmo cambia (slow in 12/8, ♩. = 72), poi il levare «Sol Sol La Sol». Battuta 41: il Re è tenuto, resta solo un tempo per respirare. 3) Una sola battuta di passaggio: La tenuto, poi salita La – Si♭ – Do – Re – Mi♭ – Mi che arriva sul Fa. 4) Il ballo del mattone (si♭ maggiore, poi ritornello twist in re maggiore, ♩ = 176). Da Re4 a Si♭5.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=medley_italien_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/medley_italien_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/medley_italien_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <article class="piece" id="ballo">
+    <div class="piece-head">
+      <div><h3>Il ballo del mattone</h3><div class="meta">Rita Pavone (1963) · ricopiata il 15/12/2026 dalla versione «Vocals» visibile su MuseScore.com (download a pagamento)</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>⭐ Come nel disco (01/01/2027), con il passaggio «Lentamente, guancia a guancia»</b>
+        <span class="meta">103 battute in 4/4, ♩ = 181, Si bemolle maggiore scritto (2 bemolli), da Fa4 a Sol5: facile da leggere. Melodia rilevata dal computer sulla voce del disco, ritmo arrotondato alla croma. Intro di 4 battute, strofa, strofa, passaggio, strofa, passaggio, strofa, finale. 🎹 Accompagnamento twist con gli accordi del video, battuta per battuta.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=il_ballo_del_mattone_guancia_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/il_ballo_del_mattone_guancia_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/il_ballo_del_mattone_guancia_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+      <div class="version">
+        <b>La stessa, nella tonalità del video: per suonare sopra il video</b>
+        <span class="meta">Stesse note, scritte più in alto: Re bemolle maggiore (5 bemolli), da La♭4 a Si♭5. Il video è una base senza cantante, intonata normalmente: avvialo e suonaci sopra questo spartito (4 battute di intro prima della prima nota).</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=il_ballo_del_mattone_guancia_video_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/il_ballo_del_mattone_guancia_video_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/il_ballo_del_mattone_guancia_video_sax_alto.musicxml" download>MusicXML</a>
+          <a class="btn alt" href="https://www.youtube.com/watch?v=PAilVqys3dg" target="_blank" rel="noopener">Apri la base (video)</a>
+        </div>
+      </div>
+      <div class="version">
+        <b>Sax contralto: Si bemolle maggiore poi Re maggiore scritti (2 alterazioni)</b>
+        <span class="meta">124 battute in 4/4, da Sol4 a La5, ♩ = 176 (velocità del disco; l'assistente parte al 70 %). Trasposta per evitare i 6 diesis della seconda parte: suona una terza sotto la fonte. Il nome delle note è scritto sotto ogni nota. 5 battute troppo lunghe nella fonte riportate a 4 tempi. 🎹 Accompagnamento twist «come nel disco»: batteria, basso e chitarra (accordi messi da me secondo la registrazione).</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=il_ballo_del_mattone_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/il_ballo_del_mattone_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/il_ballo_del_mattone_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <article class="piece" id="cielo">
+    <div class="piece-head">
+      <div><h3>Il cielo in una stanza</h3><div class="meta">Gino Paoli (1960) · ricopiata il 04/12/2026 dalla versione per sax visibile su MuseScore.com (download a pagamento)</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Versione semplificata: Do maggiore scritto, nessuna alterazione</b>
+        <span class="meta">52 battute in 4/4, da Fa4 a La5. Un tono sotto la fonte (che aveva 2 diesis). Pause dell'intro e del solo tolte, ritmi difficili semplificati. Accompagnamento: solo batteria (accordi non noti).</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=il_cielo_in_una_stanza_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/il_cielo_in_una_stanza_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/il_cielo_in_una_stanza_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <article class="piece" id="anniversaire">
+    <div class="piece-head">
+      <div><h3>Tanti auguri a te</h3><div class="meta">Mildred e Patty Hill (pubblico dominio) · scritta il 28/11/2026 · 🎹 base musicale con gli accordi</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Versione semplificata: Do maggiore scritto, nessuna alterazione</b>
+        <span class="meta">9 battute in 3/4, da Sol4 a Sol5: il registro medio, né troppo grave né troppo acuto (una sola nota con il portavoce nell'acuto: il Sol5). L'attacco è in due crome uguali, più semplice del ritmo abituale.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=joyeux_anniversaire_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/joyeux_anniversaire_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/joyeux_anniversaire_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <article class="piece">
+    <div class="piece-head">
+      <div><h3>Can't Help Falling in Love</h3><div class="meta">Creatore, Peretti e Weiss (1961) · da una versione gratuita per pianoforte di MuseScore.com</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Versione facile: Do maggiore scritto, senza alterazioni</b>
+        <span class="meta">Un tono sotto il disco. La più semplice da leggere.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=can_t_help_falling_in_love_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/can_t_help_falling_in_love_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/can_t_help_falling_in_love_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+      <div class="version">
+        <b>Versione del disco: 2 diesis in chiave</b>
+        <span class="meta">Nella tonalità della registrazione: da usare per suonare sopra la canzone.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=can_t_help_falling_in_love_original_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/can_t_help_falling_in_love_original_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/can_t_help_falling_in_love_original_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+    <details class="pdf"><summary>Vedi lo spartito (versione facile)</summary><embed src="partitions/it/can_t_help_falling_in_love_sax_alto.pdf" type="application/pdf"></details>
+  </article>
+
+  <article class="piece">
+    <div class="piece-head">
+      <div><h3>Son queste le speranze</h3><div class="meta">Antonio Salieri, <i>Axur, re d'Ormus</i> (1788) · trascritta da un video YouTube</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Do maggiore scritto, senza alterazioni, da Mi4 a Sol5</b>
+        <span class="meta">Trascrizione automatica (voce isolata con Demucs, altezze con pYIN): le note sono affidabili, il ritmo è approssimativo. Se serve, correggilo a orecchio in MuseScore 4.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=salieri_son_queste_le_speranze">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/salieri_son_queste_le_speranze.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/salieri_son_queste_le_speranze.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+    <details class="pdf"><summary>Vedi lo spartito</summary><embed src="partitions/it/salieri_son_queste_le_speranze.pdf" type="application/pdf"></details>
+  </article>
+
+  <article class="piece" id="azzurro">
+    <div class="piece-head">
+      <div><h3>Azzurro</h3><div class="meta">Paolo Conte, cantata da Adriano Celentano (1968) · trasposta il 04/11/2026 da uno spartito per pianoforte scansionato («azzurro_piano_a_transposer.pdf»)</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Versione del disco: Sol minore / Sol maggiore scritto, con gli accordi</b>
+        <span class="meta">106 battute, da Re4 a Si♭5. Accordi trasposti per il sax (B♭m → Gm, F7 → D7…). Lo spartito di partenza era scansionato: ogni battuta è stata riletta a mano. Due note gravi poco nitide nella scansione sono da verificare a orecchio: la semibreve delle battute 4, 35 e 66 (scritta La) e la nota grave della battuta 18 (scritta Mi).</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=azzurro_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/azzurro_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/azzurro_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+    <details class="pdf"><summary>Vedi lo spartito</summary><embed src="partitions/it/azzurro_sax_alto.pdf" type="application/pdf"></details>
+  </article>
+
+  <article class="piece" id="sapore">
+    <div class="piece-head">
+      <div><h3>Sapore di sale</h3><div class="meta">Gino Paoli (1963) · spartito per sax trovato nei Download (16/10/2026), nome delle note aggiunto il 14/11/2026</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Versione grave: Re maggiore scritto (2 diesis: fa♯, do♯)</b>
+        <span class="meta">Aggiunta il 25/11/2026. Una quinta sotto il disco, da Si3 a Mi5: quasi tutto si suona senza il portavoce. Un'ottava intera più in basso è impossibile sul sax contralto (bisognerebbe scendere sotto la sua nota più grave). 37 note con diesis invece di 59. Sei Si gravi (battute 3 e 20), da suonare con il mignolo sinistro.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=sapore_di_sale_grave_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/sapore_di_sale_grave_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/sapore_di_sale_grave_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+      <div class="version">
+        <b>Versione facile: Sol maggiore scritto (1 diesis: fa♯)</b>
+        <span class="meta">Aggiunta il 25/11/2026. Un tono sotto il disco, da Mi4 a La5. Solo 7 note con diesis in tutto il brano.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=sapore_di_sale_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/sapore_di_sale_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/sapore_di_sale_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+      <div class="version">
+        <b>Versione del disco: La maggiore scritto (3 diesis: fa♯, do♯, sol♯)</b>
+        <span class="meta">172 note, da Fa♯4 a Si5.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=sapore_di_sale_original_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/sapore_di_sale_original_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/sapore_di_sale_original_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+  <article class="piece" id="maracaibo">
+    <div class="piece-head">
+      <div><h3>Maracaibo</h3><div class="meta">Lou Colombo / Raffaella Carrà · ricopiata il 17/11/2026 dalle tue 4 schermate WhatsApp (la battuta 111, coperta dal lettore, è ricostruita) · 🎹 base musicale con gli accordi dello spartito</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Versione del disco: Si minore scritto (2 diesis: fa♯, do♯)</b>
+        <span class="meta">577 note, da Mi4 a Si5.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=maracaibo_original_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/maracaibo_original_sax_alto.pdf">PDF</a>
+          <a class="btn alt" href="partitions/it/maracaibo_original_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+      <div class="version">
+        <b>Versione facile: La minore scritto (nessuna alterazione in chiave)</b>
+        <span class="meta">2 semitoni sotto il disco · da Re4 a La5.</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=maracaibo_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/maracaibo_sax_alto.pdf">PDF</a>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <article class="piece" id="pizzica">
+    <div class="piece-head">
+      <div><h3>Pizzica di Santu Paulu</h3><div class="meta">Tradizionale del Salento, elaborazione Bruno Bizzarri · 3 strumenti: <b>sax contralto</b> (al posto della fisarmonica), chitarra, percussioni · rilevata il 20/11/2026 dallo spartito visibile su MuseScore · copia per il tuo studio personale, da non diffondere</div></div>
+    </div>
+    <div class="versions">
+      <div class="version">
+        <b>Sax contralto in accompagnamento: Do maggiore scritto (nessuna alterazione)</b>
+        <span class="meta">86 battute in 6/8, 95 note per il sax, da Si4 a Si5. Tutto il brano è alzato di un semitono rispetto all'originale (mi bemolle maggiore invece di re maggiore) perché il sax non abbia né diesis né bemolli. Battute 6-22 e 70-86: la melodia della fisarmonica (il finale è abbassato di un'ottava). Battute 23-69: una nota tenuta per accordo (fa su SI♭7, mi su MI♭). La chitarra e le percussioni si sentono durante l'esecuzione (caselle nella barra).</span>
+        <div class="actions">
+          <a class="btn main" href="assistant.it.html?p=pizzica_santu_paulu_sax_alto">▶ Suona con l'assistente</a>
+          <a class="btn alt" href="partitions/it/pizzica_santu_paulu_sax_alto.musicxml" download>MusicXML</a>
+        </div>
+      </div>
+    </div>
+  </article>
+  <article class="piece" id="debutant">
+    <div class="piece-head">
+      <div><h3>Tre canzoni per cominciare</h3><div class="meta">PDF trovati nei Download (16/10/2026), letti con il riconoscimento ottico (Audiveris) il 14/11/2026, nome delle note aggiunto</div></div>
+    </div>
+    <div class="versions">
+      <div class="version"><b>Mary had a little lamb</b><span class="meta">Fa maggiore scritto (1 bemolle, mai suonato) · da Fa4 a Do5 · 26 note</span>
+        <div class="actions"><a class="btn main" href="assistant.it.html?p=mary_had_a_little_lamb_original_sax_alto">▶ Suona con l'assistente</a><a class="btn alt" href="partitions/it/mary_had_a_little_lamb_original_sax_alto.pdf">PDF</a></div></div>
+      <div class="version"><b>Inno alla gioia</b><span class="meta">Sol maggiore scritto (1 diesis, mai suonato) · da Re4 a Re5 · 62 note</span>
+        <div class="actions"><a class="btn main" href="assistant.it.html?p=ode_a_la_joie_original_sax_alto">▶ Suona con l'assistente</a><a class="btn alt" href="partitions/it/ode_a_la_joie_original_sax_alto.pdf">PDF</a></div></div>
+      <div class="version"><b>Au clair de la lune</b><span class="meta">Do maggiore scritto, senza alterazioni · da Sol4 a Mi5 · 44 note</span>
+        <div class="actions"><a class="btn main" href="assistant.it.html?p=au_clair_de_la_lune_original_sax_alto">▶ Suona con l'assistente</a><a class="btn alt" href="partitions/it/au_clair_de_la_lune_original_sax_alto.pdf">PDF</a></div></div>
+    </div>
+  </article>
+  <article class="piece" id="mozart">
+    <div class="piece-head">
+      <div><h3>Klavierstück K.33b (Mozart)</h3><div class="meta">Duo per violini (arr. Mark Phillips) trovato nei Download, voce del violino 1 letta con il riconoscimento ottico il 15/11/2026, nome delle note aggiunto</div></div>
+    </div>
+    <div class="versions">
+      <div class="version"><b>Do maggiore scritto, nessuna alterazione</b><span class="meta">da Mi4 a La5 · 129 note · 2/4, due parti con ritornelli · 1 semitono sopra l'arrangiamento per violino</span>
+        <div class="actions"><a class="btn main" href="assistant.it.html?p=mozart_k33b_sax_alto">▶ Suona con l'assistente</a><a class="btn alt" href="partitions/it/mozart_k33b_sax_alto.pdf">PDF</a><a class="btn alt" href="partitions/it/mozart_k33b_sax_alto.musicxml" download>MusicXML</a></div></div>
+    </div>
+  </article>
+  <!--NOUVEAUX-->
+
+  <p>Le stesse canzoni esistono per il flauto dolce (in francese): <a href="../flute/index.html#chansons">Flauto › Le mie canzoni</a>.</p>
+
+  <h2>Aggiungere un nuovo spartito</h2>
+  <div class="box">
+    <p>Gli strumenti restano in <code>Documents\Saxophone</code> (MuseScore 4, Audiveris, Demucs, music21).</p>
+    <ul>
+      <li>Adattare uno spartito per pianoforte scaricato (.mxl): <code>python sources\preparer.py telechargements\&lt;fichier&gt;.mxl --titre "..."</code>. Aggiungi <code>--original</code> per tenere la tonalità del disco.</li>
+      <li>Poi copia il PDF e il <code>.musicxml</code> prodotti in <code>MonSite\musique\saxophone\partitions\</code>, avvia <code>python -I maj_partitions.py</code> in questa cartella, poi aggiungi il brano su questa pagina.</li>
+      <li>Per uno spartito che non è ancora sul sito: trascina il PDF o il MusicXML su <code>Documents\Saxophone\assistant.bat</code>.</li>
+    </ul>
+  </div>
+</main>
+</body>
+</html>

@@ -249,3 +249,5 @@ qui reste sur son appareil tant qu'il ne le donne pas, et l'étudier sur l'ordin
   touchable et qui ne défile plus sous le doigt ; comptes (nom + mot de passe) et panneau « Les élèves » pour l'administrateur.
   Au prochain essai au doigt : regarder `en_trop` et `oubliees` (elles doivent baisser nettement), et la table `comptes`.
   « Rythme + notes » reste gris sur les n° 20 à 33 (une seule hauteur) : la mise en ligne des vrais exercices attend sa réponse.
+
+- 01/01/2027 : version italienne (`index.it.html`, `it/`), générée par `musique/traduction/traduire.cjs`, sur l'adresse commune et GitHub Pages (pas sur marof-music-rythm). Mêmes comptes et mêmes résultats que la page française. Ne rien corriger à la main dans `it/`.

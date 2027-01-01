@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rhythm Trainer: ritmo e solfeggio</title>
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../../assets/hub.css">
+<link rel="stylesheet" href="rythme.css?v=20261230a">
+</head>
+<body>
+<header class="site-bar"><div class="in">
+  <a class="home" href="../../index.html">Il mio <span>sito</span></a>
+  <nav><a href="../index.html" aria-current="true">Musica</a></nav>
+  <span class="crumbs"> › <a href="../index.html">Musica</a> › Rhythm Trainer</span>
+</div></header>
+
+<main class="wrap rt" id="rt">
+  <h1>Rhythm Trainer</h1>
+  <a class="langue" style="display:inline-block;padding:4px 12px;border:1px solid currentColor;border-radius:999px;font-size:14px;font-weight:600;text-decoration:none;vertical-align:middle;margin:0 0 10px" hreflang="fr" lang="fr" href="index.html">Français</a>
+  <p class="lead">Batti il ritmo di uno spartito al momento giusto, poi di' il nome delle note. Ogni battito è confrontato con lo spartito, al millisecondo: vedi subito se sei in anticipo o in ritardo, e alla fine quali battute ripassare.</p>
+
+  <!-- ============================================================ suivi : conseil, tuiles, courbes, théorie (js/rt-suivi.js) -->
+  <section class="rt-carte rt-suivi" id="rtSuivi" aria-labelledby="rtSuiviTitre">
+    <div class="rt-carte-tete">
+      <h2 id="rtSuiviTitre">I miei progressi</h2>
+      <p class="rt-note" id="rtSuiviEtat"></p>
+    </div>
+    <div class="rt-compte" id="rtCompte" hidden>
+      <div id="rtCompteDehors">
+        <p><b>Il tuo account.</b> Con un nome e una password, ognuno ha il suo percorso e lo ritrova su tutti i suoi dispositivi.</p>
+        <form class="rt-compte-form" id="rtCompteForm">
+          <label>Nome utente<input type="text" id="rtCompteNom" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="24"></label>
+          <label>Password<input type="password" id="rtCompteMdp1" name="password" autocomplete="current-password" maxlength="72"></label>
+          <label class="rt-coche rt-compte-voir"><input type="checkbox" id="rtCompteVoir"> Mostra la password</label>
+          <div class="rt-actions">
+            <button type="submit" class="rt-btn rt-principal" id="rtCompteEntrer">Accedi</button>
+            <button type="button" class="rt-btn" id="rtCompteCreer">Crea il mio account</button>
+          </div>
+        </form>
+        <details class="rt-pli"><summary>Come funziona?</summary>
+        <p class="rt-note">Non serve un indirizzo e-mail. Scegli un nome da 3 a 24 caratteri (lettere senza accento, cifre, punto, trattino) e una password di almeno 6 caratteri. Annotala bene: senza e-mail non può esserti rispedita (l'amministratore può solo dartene una nuova). Creando l'account, le prove già fatte su questo dispositivo ci entrano. La tua password non lascia mai il tuo dispositivo: viene inviata solo un'impronta calcolata qui. Anche senza account funziona tutto: i risultati restano legati a questo dispositivo.</p></details>
+      </div>
+      <div id="rtCompteDedans" hidden>
+        <p>Collegato: <b id="rtCompteQui"></b> <span class="rt-note" id="rtCompteRole"></span>
+          <button type="button" class="rt-btn rt-petit" id="rtCompteSortir">Esci</button></p>
+        <details class="rt-pli" id="rtCompteMdp"><summary>Cambia la mia password</summary>
+          <div class="rt-compte-form">
+            <label>Password attuale<input type="password" id="rtCompteMdpAncien" autocomplete="current-password" maxlength="72"></label>
+            <label>Nuova password<input type="text" id="rtCompteMdpNeuf" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="72"></label>
+            <div class="rt-actions"><button type="button" class="rt-btn rt-petit" id="rtCompteMdpBtn">Cambia</button><span class="rt-note" id="rtCompteMdpMsg" role="status"></span></div>
+          </div>
+        </details>
+      </div>
+      <p class="rt-note" id="rtCompteMsg" role="status"></p>
+      <details class="rt-pli" id="rtAdmin" hidden><summary>Gli allievi (amministratore) <span class="rt-note" id="rtAdminCompte"></span></summary><div id="rtAdminCorps"></div></details>
+    </div>
+    <div class="rt-conseil" id="rtConseil"></div>
+    <p class="rt-theorie-lien" id="rtTheorieLien" hidden></p>
+    <div class="rt-tuiles" id="rtTuiles" hidden></div>
+    <details class="rt-pli" id="rtCourbes"><summary>I miei grafici</summary><div id="rtCourbesCorps"></div></details>
+    <details class="rt-pli" id="rtTheorie"><summary>Un po' di teoria <span class="rt-note" id="rtTheorieCompte"></span></summary><div id="rtTheorieCorps"></div></details>
+    <details class="rt-pli" id="rtSuiviPlus"><summary>Novità, idee e dati</summary>
+      <div id="rtJournal"></div>
+      <div id="rtSuiviEnLigne" hidden>
+        <p><label for="rtIdeeTexte"><b>Un'idea, un problema?</b> Scrivilo qui: sarà letto al prossimo aggiornamento dell'applicazione.</label></p>
+        <textarea id="rtIdeeTexte" rows="3" maxlength="1000"></textarea>
+        <div class="rt-actions"><button type="button" class="rt-btn" id="rtIdeeBtn">Invia</button><span class="rt-note" id="rtIdeeMsg" role="status"></span></div>
+        <div id="rtSuiviCodeBloc">
+        <p class="rt-note">Senza account, i tuoi risultati sono conservati online con un codice casuale, senza il tuo nome: <b class="rt-code" id="rtSuiviCode"></b>. Per ritrovare gli stessi risultati su un altro dispositivo, la cosa più semplice è creare un account (in cima a «I miei progressi»); altrimenti ricopia là questo codice:</p>
+        <div class="rt-vitesse"><input type="text" id="rtSuiviCodeSaisie" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="codice di un altro dispositivo" aria-label="Codice di un altro dispositivo">
+          <button type="button" class="rt-btn rt-petit" id="rtSuiviCodeBtn">Usa questo codice</button></div>
+        <p class="rt-note" id="rtSuiviCodeMsg" role="status"></p>
+        </div>
+        <p class="rt-note" id="rtSuiviAvecCompte" hidden>I tuoi risultati sono conservati online nel tuo account: accedi con lo stesso nome su un altro dispositivo per ritrovarli.</p>
+        <p class="rt-note" id="rtSuiviEnvoi"></p>
+      </div>
+      <p class="rt-note" id="rtSuiviHorsLigne">In questa pagina i tuoi risultati restano su questo dispositivo, in questo browser.</p>
+      <div class="rt-actions"><button type="button" class="rt-btn rt-petit" id="rtSuiviExport">Scarica i miei risultati (file)</button></div>
+    </details>
+  </section>
+
+  <!-- ============================================================ 1. choix de l'exercice -->
+  <section class="rt-carte" id="rtChoix" aria-labelledby="rtChoixTitre">
+    <div class="rt-carte-tete">
+      <h2 id="rtChoixTitre">1. Scegli un esercizio</h2>
+      <div class="rt-seg" role="tablist" aria-label="Origine degli esercizi">
+        <button type="button" role="tab" id="rtOngletLivre" aria-selected="true" aria-controls="rtListeLivre">Libro Pozzoli</button>
+        <button type="button" role="tab" id="rtOngletMes" aria-selected="false" aria-controls="rtListeMes">I miei spartiti</button>
+      </div>
+    </div>
+    <div id="rtListeLivre" role="tabpanel" aria-labelledby="rtOngletLivre"></div>
+    <div id="rtListeMes" role="tabpanel" aria-labelledby="rtOngletMes" hidden>
+      <div class="rt-depot" id="rtDepot">
+        <p><b>Apri uno spartito</b> in formato MusicXML (<code>.musicxml</code>, <code>.xml</code> o <code>.mxl</code>): trascina qui il file, oppure
+        <label class="rt-lien" for="rtFichier">scegli un file</label>.</p>
+        <input type="file" id="rtFichier" accept=".musicxml,.xml,.mxl,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,text/xml,application/xml" hidden>
+        <p class="rt-note">Lo spartito è letto nel tuo browser, con un calcolo: non viene inviato nulla su Internet. Va bene anche uno spartito con più strumenti o più voci: poi scegli lo strumento e la voce da battere.</p>
+        <p class="rt-alerte" id="rtImportMsg" role="alert" hidden></p>
+      </div>
+      <div id="rtImports"></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 2. l'exercice -->
+  <section class="rt-carte" id="rtAtelier" aria-labelledby="rtTitre" hidden>
+    <div class="rt-carte-tete">
+      <div>
+        <h2 id="rtTitre">Esercizio</h2>
+        <p class="rt-infos" id="rtInfos"></p>
+      </div>
+      <p class="rt-record" id="rtRecord"></p>
+    </div>
+    <div class="rt-alerte" id="rtAnomalie" hidden></div>
+    <p class="rt-note" id="rtAvert" hidden></p>
+
+    <div class="rt-ligne" id="rtLigneSource" hidden>
+      <label class="rt-groupe"><span class="rt-lib">Strumento</span><select id="rtPartie"></select></label>
+      <label class="rt-groupe"><span class="rt-lib">Voce da battere</span><select id="rtVoix"></select></label>
+    </div>
+
+    <div class="rt-ligne">
+      <div class="rt-groupe">
+        <span class="rt-lib" id="rtModeLib">Modalità</span>
+        <div class="rt-seg" id="rtMode" role="group" aria-labelledby="rtModeLib">
+          <button type="button" data-v="1" aria-pressed="true">Ritmo</button>
+          <button type="button" data-v="2" aria-pressed="false">Ritmo + note</button>
+        </div>
+      </div>
+      <div class="rt-groupe">
+        <span class="rt-lib" id="rtNiveauLib">Tolleranza</span>
+        <div class="rt-seg" id="rtNiveau" role="group" aria-labelledby="rtNiveauLib">
+          <button type="button" data-v="facile" aria-pressed="false">Facile</button>
+          <button type="button" data-v="normal" aria-pressed="true">Normale</button>
+          <button type="button" data-v="strict" aria-pressed="false">Severa</button>
+        </div>
+      </div>
+      <div class="rt-groupe">
+        <label class="rt-lib" for="rtInstrument">Suono del mio battito</label>
+        <div class="rt-vitesse">
+          <select id="rtInstrument"></select>
+          <button type="button" class="rt-btn rt-petit" id="rtInstrumentEssai" aria-label="Ascolta questo suono" title="Ascolta questo suono">🔊</button>
+        </div>
+      </div>
+      <div class="rt-groupe">
+        <span class="rt-lib">Suono delle note</span>
+        <label class="rt-coche"><input type="checkbox" id="rtSonNotes"> 🎵 Senti ogni nota dello spartito</label>
+      </div>
+    </div>
+    <p class="rt-note" id="rtModeMsg"></p>
+    <p id="rtModeGammeBloc" hidden><button type="button" class="rt-btn rt-petit" id="rtModeGamme">🎼 Fai «Ritmo + note» su una scala</button></p>
+
+    <div class="rt-ligne">
+      <div class="rt-groupe">
+        <label class="rt-lib" for="rtBpm">Velocità</label>
+        <div class="rt-vitesse">
+          <button type="button" class="rt-btn rt-petit" id="rtMoins" aria-label="Più lento">−</button>
+          <input type="number" id="rtBpm" min="20" max="300" step="1" inputmode="numeric" aria-describedby="rtBpmUnite">
+          <button type="button" class="rt-btn rt-petit" id="rtPlus" aria-label="Più veloce">+</button>
+          <span class="rt-note" id="rtBpmUnite">al minuto</span>
+        </div>
+        <div class="rt-pcts" id="rtPcts" role="group" aria-label="Velocità rispetto allo spartito">
+          <button type="button" class="rt-btn rt-petit" data-p="50">50 %</button>
+          <button type="button" class="rt-btn rt-petit" data-p="75">75 %</button>
+          <button type="button" class="rt-btn rt-petit" data-p="100">100 %</button>
+        </div>
+      </div>
+      <div class="rt-groupe">
+        <span class="rt-lib">Battute</span>
+        <div class="rt-plage">
+          <label>da <select id="rtDe" aria-label="Prima battuta"></select></label>
+          <label>a <select id="rtA" aria-label="Ultima battuta"></select></label>
+          <button type="button" class="rt-btn rt-petit" id="rtTout">Tutto</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="rt-actions">
+      <button type="button" class="rt-btn rt-principal" id="rtCommencer">▶ Comincia</button>
+      <button type="button" class="rt-btn" id="rtPause" disabled>⏸ Pause</button>
+      <button type="button" class="rt-btn" id="rtRecommencer" disabled>↺ Ricomincia</button>
+      <button type="button" class="rt-btn" id="rtEcouter">🎧 Ascolta</button>
+    </div>
+    <p class="rt-avis" id="rtAvisCalib" hidden>Questo dispositivo non è ancora regolato: i tuoi battiti possono sembrare in ritardo anche se sono giusti.
+      <button type="button" class="rt-btn rt-petit" id="rtAvisCalibBtn">Regola il dispositivo (10 secondi)</button></p>
+
+    <div class="rt-tableau" id="rtTableau">
+      <div class="rt-commandes" id="rtCommandes" role="group" aria-label="Durante l'esercizio">
+        <button type="button" class="rt-btn rt-petit" id="rtJeuPause">⏸ Pause</button>
+        <button type="button" class="rt-btn rt-petit" id="rtJeuRecommencer">↺ Ricomincia</button>
+        <button type="button" class="rt-btn rt-petit" id="rtJeuArreter">■ Ferma</button>
+      </div>
+      <div class="rt-temps" id="rtTemps" aria-hidden="true"></div>
+      <div class="rt-retour-bloc">
+        <p class="rt-retour" id="rtRetour" role="status" aria-live="polite">Regola la velocità, poi «Comincia».</p>
+        <p class="rt-retour2" id="rtRetour2" aria-live="polite"></p>
+      </div>
+      <div class="rt-jauge" id="rtJauge" aria-hidden="true" title="A sinistra: in anticipo. A destra: in ritardo.">
+        <span class="rt-jauge-zone rt-z-bon"></span><span class="rt-jauge-zone rt-z-parfait"></span><span class="rt-jauge-centre"></span>
+        <span class="rt-jauge-point" id="rtJaugePoint" hidden></span>
+        <span class="rt-jauge-txt rt-jauge-g">in anticipo</span><span class="rt-jauge-txt rt-jauge-d">in ritardo</span>
+      </div>
+    </div>
+
+    <div class="rt-outils">
+      <label class="rt-groupe rt-en-ligne" id="rtAffichageBloc"><span class="rt-lib">Vista</span>
+        <select id="rtAffichage"><option value="origine">Spartito</option><option value="ligne">Ritmo su una riga</option></select></label>
+      <span class="rt-groupe rt-en-ligne"><span class="rt-lib">Dimensione</span>
+        <button type="button" class="rt-btn rt-petit" id="rtZoomMoins" aria-label="Spartito più piccolo">A−</button>
+        <button type="button" class="rt-btn rt-petit" id="rtZoomPlus" aria-label="Spartito più grande">A+</button></span>
+      <span class="rt-note" id="rtPartitionMsg" role="status"></span>
+    </div>
+    <div class="rt-cadre" id="rtCadre"><div class="rt-partition" id="rtPartition"></div></div>
+    <p class="rt-legende" id="rtLegende" hidden>
+      <span><i class="rt-pastille rt-c-parfait"></i>Perfetto</span><span><i class="rt-pastille rt-c-bon"></i>Bene</span>
+      <span><i class="rt-pastille rt-c-rate"></i>Troppo presto / troppo tardi</span><span><i class="rt-pastille rt-c-oubli"></i>Saltata</span>
+      <span class="rt-mode2"><i class="rt-pastille rt-c-fausse"></i>Nota sbagliata</span><span class="rt-mode2"><i class="rt-pastille rt-c-alteration"></i>♯ / ♭ dimenticato</span>
+      <span><b class="rt-croix">×</b>Battito in più</span><span><i class="rt-pastille rt-c-difficile"></i>Battuta difficile</span>
+      <span class="rt-note">Clicca su una nota per i dettagli.</span>
+    </p>
+
+    <div class="rt-pave" id="rtPave">
+      <button type="button" class="rt-frappe" id="rtFrappe">BATTI<small id="rtFrappeAide">Spazio, un tasto o un clic</small></button>
+      <div class="rt-clavier" id="rtClavier" hidden>
+        <div class="rt-noires" id="rtNoires"></div>
+        <div class="rt-blanches" id="rtBlanches"></div>
+        <p class="rt-note" id="rtClavierAide">Premi all'inizio della nota sul suo nome, rilascia alla fine.</p>
+        <div class="rt-parle" id="rtParle">
+          <label class="rt-parle-choix"><input type="checkbox" id="rtParler"> <b>🎤 Dire le note ad alta voce</b></label>
+          <button type="button" class="rt-btn rt-petit" id="rtParleRegler">La mia voce…</button>
+          <p class="rt-note" id="rtParleEtat"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 3. résultats -->
+  <section class="rt-carte" id="rtResultats" aria-labelledby="rtResTitre" hidden>
+    <div class="rt-carte-tete">
+      <h2 id="rtResTitre">Risultato</h2>
+      <p class="rt-record" id="rtResRecord"></p>
+    </div>
+    <div class="rt-score-bloc">
+      <div class="rt-score" id="rtScore" aria-label="Punteggio totale">–</div>
+      <div>
+        <div class="rt-etoiles" id="rtEtoiles" aria-hidden="true"></div>
+        <p class="rt-res-phrase" id="rtResPhrase"></p>
+      </div>
+    </div>
+    <div class="rt-avis" id="rtAvisDecalage" hidden></div>
+    <div class="rt-chiffres" id="rtChiffres"></div>
+    <div id="rtEcartsBloc">
+      <h3>I tuoi scarti, nota per nota</h3>
+      <div class="rt-ecarts" id="rtEcarts"></div>
+      <p class="rt-note">Sopra la linea: in ritardo. Sotto: in anticipo. I trattini rossi in basso: note saltate.</p>
+    </div>
+    <h3>Battute più difficili</h3>
+    <div class="rt-difficiles" id="rtDifficiles"></div>
+    <div class="rt-actions">
+      <button type="button" class="rt-btn rt-principal" id="rtRejouerDifficiles">Rifai le battute difficili</button>
+      <button type="button" class="rt-btn" id="rtRejouerTout">↺ Ricomincia</button>
+      <button type="button" class="rt-btn" id="rtVoirPartition">Vedi gli errori sullo spartito</button>
+    </div>
+    <h3>Le tue ultime prove</h3>
+    <div id="rtHistorique"></div>
+  </section>
+
+  <!-- ============================================================ réglages et aide -->
+  <details class="rt-carte" id="rtReglages">
+    <summary>Impostazioni</summary>
+    <div class="rt-reglages">
+      <div class="rt-reglage">
+        <label for="rtLatence"><b>Ritardo del dispositivo</b></label>
+        <div class="rt-vitesse"><input type="number" id="rtLatence" min="-150" max="500" step="1" inputmode="numeric"> <span>ms</span>
+          <button type="button" class="rt-btn rt-petit" id="rtCalibrer">Misura</button></div>
+        <p class="rt-note">Un telefono, uno schermo tattile, una tastiera o una cuffia senza fili aggiungono un ritardo, diverso su ogni dispositivo. «Misura»: batti 12 volte insieme al clic, e l'applicazione memorizza il tuo ritardo. Valore positivo = i tuoi battiti arrivano dopo il clic. Da rifare se cambi cuffia o auricolari.</p>
+        <p class="rt-note" id="rtCalibEtat"></p>
+        <p class="rt-note" id="rtDiag"></p>
+      </div>
+      <div class="rt-reglage">
+        <label><input type="checkbox" id="rtExiger"> <b>Richiedi i diesis e i bemolli</b></label>
+        <p class="rt-note">Attivo: per un FA♯ bisogna dare FA♯. Non attivo: basta il nome (FA).</p>
+        <label><input type="checkbox" id="rtDurees"> <b>Giudica la durata delle note</b></label>
+        <p class="rt-note">In modalità «Ritmo + note»: si guarda anche il momento in cui rilasci.</p>
+      </div>
+      <div class="rt-reglage">
+        <label><input type="checkbox" id="rtMetronome"> <b>Metronomo durante l'esercizio</b></label><br>
+        <label id="rtVibrationBloc" hidden><input type="checkbox" id="rtVibration"> <b>Piccola vibrazione a ogni battito</b></label>
+        <p class="rt-note">Il suono del tuo battito si sceglie in alto nella pagina («Suono del mio battito»). Su un telefono o con una cuffia senza fili può uscire un po' dopo il tuo dito: è il dispositivo, non sei tu. Se ti disturba nel tenere il ritmo, scegli «Nessun suono».</p>
+        <label for="rtVolume"><b>Volume</b></label> <input type="range" id="rtVolume" min="0" max="100" step="5">
+      </div>
+      <div class="rt-reglage">
+        <label><input type="checkbox" id="rtAideVisuelle"> <b>Barra di lettura e colori durante il gioco</b></label>
+        <p class="rt-note">Non attivo (consigliato): né barra né colori sulle note. A ogni battito un punto appare sotto la nota: verde se è battuta al momento giusto, rosso altrimenti; resta lì fino al battito successivo. I colori di tutte le note arrivano alla fine. Attivo: una barra avanza sullo spartito e ogni nota si colora subito (più facile, ma si segue la barra invece di leggere).</p>
+        <label><input type="checkbox" id="rtAnneau"> <b>Anello blu che segue il ritmo</b></label>
+        <p class="rt-note">Passa sotto ogni nota nel momento in cui va suonata. Sotto una pausa, e sotto la continuazione di una nota legata, diventa
+        <b>grigio</b> : lì non si batte. Disattivalo per allenarti a leggere senza aiuto.</p>
+      </div>
+    </div>
+  </details>
+
+  <!-- ============================================================ réglage du décalage de l'appareil (fenêtre par-dessus la page) -->
+  <div class="rt-voile" id="rtCalibEcran" hidden>
+    <div class="rt-calib-carte" role="dialog" aria-modal="true" aria-labelledby="rtCalibTitre">
+      <p class="rt-calib-titre" id="rtCalibTitre">Regolazione del tuo dispositivo</p>
+      <p class="rt-calib-plus rt-si-touche" id="rtCalibTexte">Ogni dispositivo impiega un certo tempo a far uscire il suono e a sentire il tuo battito: un telefono molto più di un computer. L'applicazione deve misurare questo ritardo una volta, altrimenti i tuoi battiti sembrano in ritardo anche se sono giusti.</p>
+      <p class="rt-si-touche"><b>Ascolta 4 clic, poi batti insieme ai 12 successivi.</b> Fidati del suono, non dello schermo. Dura 10 secondi.</p>
+      <p class="rt-note rt-calib-plus rt-si-touche">Fallo con il suono che userai (altoparlante, auricolari, cuffia senza fili) e rifallo se lo cambi.</p>
+      <p class="rt-calib-plus rt-si-voix">La tua voce impiega un certo tempo a passare dal microfono. L'applicazione deve misurare questo ritardo una volta, altrimenti le tue note sembrano in ritardo anche se sono giuste.</p>
+      <p class="rt-si-voix"><b>Ascolta 4 clic, poi di' «DO» insieme a ognuno dei 12 successivi.</b> Un «DO» breve e netto. Dura 10 secondi.</p>
+      <p class="rt-note rt-calib-plus rt-si-voix">Con gli auricolari è più sicuro: il microfono non sente il clic. Rifai questa regolazione se cambi auricolari o dispositivo.</p>
+      <p class="rt-calib-suivi" id="rtCalibSuivi" aria-live="polite"></p>
+      <button type="button" class="rt-frappe rt-calib" id="rtCalibFrappe" hidden>BATTI<small>insieme al clic (o barra spaziatrice)</small></button>
+      <p class="rt-retour2" id="rtCalibMsg" role="status"></p>
+      <div class="rt-actions">
+        <button type="button" class="rt-btn rt-principal" id="rtCalibLancer">▶ Comincia la regolazione</button>
+        <button type="button" class="rt-btn" id="rtCalibFermer">Più tardi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================ ma voix : apprentissage des 7 noms de notes (fenêtre par-dessus la page) -->
+  <div class="rt-voile rt-voile-haut" id="rtParleEcran" hidden>
+    <div class="rt-calib-carte" role="dialog" aria-modal="true" aria-labelledby="rtParleTitre">
+      <p class="rt-calib-titre" id="rtParleTitre">La mia voce</p>
+      <p>Per <b>dire</b> le note invece di premere i pulsanti, l'applicazione deve prima imparare la tua voce: dici le 7 note, due volte di seguito. Poi riconosce ogni nome, e il momento in cui lo dici.</p>
+      <p class="rt-note">Il suono del microfono resta in questa pagina: non viene inviato nulla. Quello che l'applicazione impara (numeri, non una registrazione) è conservato solo su questo dispositivo. Mettiti in un posto tranquillo, con il dispositivo a 20 o 30 cm dalla bocca.</p>
+
+      <p class="rt-parle-titre">1. Impara la mia voce</p>
+      <div class="rt-parle-noms" id="rtParleNoms" aria-hidden="true"></div>
+      <p class="rt-calib-suivi" id="rtParleSuivi" aria-live="polite"></p>
+      <p class="rt-retour2" id="rtParleMsg" role="status"></p>
+      <div class="rt-actions">
+        <button type="button" class="rt-btn rt-principal" id="rtParleApprendre">▶ Comincia</button>
+        <button type="button" class="rt-btn rt-petit" id="rtParleOublier" hidden>Cancella la mia voce</button>
+      </div>
+
+      <div id="rtParleSuite" hidden>
+        <p class="rt-parle-titre">2. Verifica</p>
+        <p>Di' una nota qualsiasi. Sento: <b class="rt-parle-entendu" id="rtParleEntendu" aria-live="polite">…</b></p>
+        <div class="rt-actions"><button type="button" class="rt-btn rt-petit" id="rtParleEssai">🎤 Prova</button></div>
+
+        <p class="rt-parle-titre">3. Regola il ritardo del microfono</p>
+        <p id="rtParleRetard"></p>
+        <div class="rt-actions"><button type="button" class="rt-btn rt-petit" id="rtParleRetardBtn">Regola il ritardo (10 secondi)</button></div>
+      </div>
+
+      <details class="rt-parle-plus">
+        <summary>Se le note sono riconosciute male</summary>
+        <ul class="rt-note">
+          <li>Stacca bene le note, con un attacco netto: «DO. RE. MI.» e non «doooreeemi».</li>
+          <li>Metti gli auricolari: senza, il microfono sente anche il metronomo.</li>
+          <li>Fai imparare di nuovo la tua voce se cambi dispositivo, auricolari o stanza.</li>
+          <li>Per poter studiare il difetto: il pulsante qui sotto salva 15 secondi del microfono in un file, sul tuo dispositivo. Non viene inviato nulla.</li>
+        </ul>
+        <div class="rt-actions"><button type="button" class="rt-btn rt-petit" id="rtParleDiag">Registra 15 secondi per la diagnosi</button></div>
+        <p class="rt-note" id="rtParleDiagMsg"></p>
+      </details>
+
+      <div class="rt-actions">
+        <button type="button" class="rt-btn" id="rtParleFermer">Chiudi</button>
+      </div>
+    </div>
+  </div>
+
+  <details class="rt-carte" id="rtAide">
+    <summary>Aiuto</summary>
+    <div class="rt-aide">
+      <h3>Le due modalità</h3>
+      <ul>
+        <li><b>Ritmo</b> : batti nel momento esatto in cui comincia ogni nota (barra spaziatrice, qualsiasi lettera, clic o dito sul pulsante grande). Durante una pausa non si batte.</li>
+        <li><b>Ritmo + note</b> : in più, dai il nome della nota. Premi all'inizio della nota, rilascia alla fine. Tastiera: la fila centrale <span class="rt-touches" id="rtAideBlanches">A S D F G H J</span> = DO RE MI FA SOL LA SI (oppure le cifre da 1 a 7); la fila sopra <span class="rt-touches" id="rtAideNoires">W E T Y U</span> = i diesis e i bemolli. Su uno schermo tattile: i pulsanti sotto lo spartito. MI♯, SI♯, DO♭ e FA♭ non hanno un tasto proprio: come al pianoforte, è accettato il tasto dello stesso suono (MI♯ = tasto del FA), oppure il loro pulsante sullo schermo.</li>
+      </ul>
+      <h3>Che cosa viene giudicato</h3>
+      <ul>
+        <li>Ogni battito: lo scarto in millisecondi rispetto al momento previsto, in anticipo o in ritardo. Tre tolleranze: Facile, Normale, Severa. Quando le note sono molto vicine, la tolleranza si restringe da sola.</li>
+        <li>Le note saltate, i battiti in più, le pause rispettate. Un battito troppo lontano dalla sua nota, ma chiaramente per lei, conta una sola volta: «troppo presto» o «troppo tardi», punto rosso sotto quella nota.</li>
+        <li>Durante il gioco, un punto sotto la nota ti risponde a ogni battito: <b>verde</b> = battuta al momento giusto, <b>rosso</b> = altrimenti (troppo presto, troppo tardi, nota sbagliata, nota saltata, o battito che non cade su nessuna nota). Una <b>nota legata</b> non si ribatte: continua. Il punto resta sotto la sua nota in attesa della successiva: al battito seguente lascia la vecchia nota e va sotto la nuova, verde o rosso. Una nota saltata riceve un punto rosso appena è troppo tardi per batterla. L'<b>anello blu</b> passa sotto ogni nota al suo momento, e diventa <b>grigio</b> sotto una pausa o sotto la continuazione di una nota legata (non si batte); si disattiva nelle impostazioni. Durante «Ascolta», un punto blu mostra la nota che l'applicazione suona.</li>
+        <li><b>Suono delle note</b> (casella «Senti ogni nota dello spartito»): durante il gioco l'applicazione fa sentire ogni nota scritta, al suo momento, oltre al suono del tuo battito. Disattivala per suonare senza modello.</li>
+        <li>In modalità «Ritmo + note»: il nome della nota, il diesis o il bemolle, e la durata tenuta, ognuno a parte.</li>
+      </ul>
+      <h3>Su un telefono</h3>
+      <ul>
+        <li><b>Regola il tuo dispositivo una volta</b> («Impostazioni», pulsante «Misura», 10 secondi): un telefono fa uscire il suono con un ritardo, diverso da un dispositivo all'altro. Senza questa regolazione, battiti giusti sono contati in ritardo. Da rifare se cambi auricolari o cuffia.</li>
+        <li>Il suono del tuo battito («Suono del mio battito»: blocco di legno, claves, pianoforte, tamburo, campanaccio) può uscire un po' dopo il tuo dito: è il telefono. Se ti disturba, scegli «Nessun suono»: il punto sotto la nota basta.</li>
+        <li>Al primo «Comincia», il suono può impiegare un attimo a partire: l'applicazione aspetta («Preparazione del suono…») perché i clic cadano giusti.</li>
+        <li>Dopo una prova, se tutti i tuoi battiti sono in anticipo o in ritardo della stessa durata, l'applicazione te lo dice e propone di correggere.</li>
+        <li>Se qualcosa ancora non va, la riga «Diagnosi del suono», in fondo a «Impostazioni», dice che cosa dichiara il tuo dispositivo.</li>
+      </ul>
+      <h3>Scorciatoie</h3>
+      <ul><li><b>Invio</b> : comincia. <b>Esc</b> : pausa. Durante l'esercizio, i pulsanti «Pausa», «Ricomincia» e «Ferma» restano in alto sullo schermo. Su uno schermo tattile, in modalità «Ritmo», puoi battere ovunque sullo spartito, non solo sul pulsante grande. La velocità si può cambiare durante l'esercizio.</li></ul>
+      <h3>I tuoi spartiti e i tuoi punteggi</h3>
+      <ul><li>I tuoi spartiti restano su questo dispositivo, in questo browser. Anche i tuoi punteggi; dove l'applicazione conserva i risultati online, sono inviati con un codice casuale, oppure nel tuo account se ne hai creato uno («I miei progressi»). Uno spartito aperto è conservato per la prossima visita se non è troppo grande; «Elimina» lo toglie. Formati accettati: MusicXML (.musicxml, .xml) e MusicXML compresso (.mxl).</li></ul>
+      <h3>Limiti noti</h3>
+      <ul>
+        <li>I ritornelli non vengono ripetuti: ogni battuta è letta una sola volta.</li>
+        <li>Gli abbellimenti e le note nascoste dello spartito sono ignorati.</li>
+        <li>Un accordo conta come un solo battito; in modalità «Ritmo + note» si dà il nome della sua nota più alta.</li>
+        <li><b>Dire le note ad alta voce</b> (modalità «Ritmo + note»): attiva «🎤 Dire le note», poi «La mia voce…». Dici una volta le 7 note, per due giri: l'applicazione impara la tua voce, solo sul tuo dispositivo. Poi regola il ritardo del microfono (10 secondi). Stacca bene le note; gli auricolari aiutano. Il punto sotto la nota arriva un quarto di secondo dopo la tua parola: serve quel tempo per riconoscerla. I pulsanti e la tastiera funzionano sempre.</li>
+      </ul>
+    </div>
+  </details>
+</main>
+
+<script src="../saxophone/lib/opensheetmusicdisplay.min.js"></script>
+<script src="donnees/pozzoli.js?v=20261230a"></script>
+<script src="donnees/gammes.js?v=20261230a"></script>
+<script src="it/donnees-it.js?v=20261230a"></script>
+<script src="it/theorie.js?v=20261230a"></script>
+<script src="it/journal.js?v=20261230a"></script>
+<script src="it/rt-xml.js?v=20261230a"></script>
+<script src="it/rt-modele.js?v=20261230a"></script>
+<script src="it/rt-moteur.js?v=20261230a"></script>
+<script src="it/rt-entrees.js?v=20261230a"></script>
+<script src="it/rt-score.js?v=20261230a"></script>
+<script src="it/rt-partition.js?v=20261230a"></script>
+<script src="it/rt-exercices.js?v=20261230a"></script>
+<script src="it/rt-suivi.js?v=20261230a"></script>
+<script src="it/rt-voix.js?v=20261230a"></script>
+<script src="it/rt-app.js?v=20261230a"></script>
+</body>
+</html>
