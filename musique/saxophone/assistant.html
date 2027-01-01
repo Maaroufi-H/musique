@@ -46,7 +46,8 @@
   .ok path, .ok ellipse { fill:#2f9e44 !important; stroke:#2f9e44 !important; }
   .ko path, .ko ellipse { fill:#e03131 !important; stroke:#e03131 !important; }
   .rien path, .rien ellipse { fill:#f08c00 !important; stroke:#f08c00 !important; }
-  #fondBloc select { font-size:14px; padding:4px; }
+  #fondBloc select, #sections select { font-size:14px; padding:4px; }
+  #sections { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; max-width:100%; } #sections label { display:inline-flex; flex-wrap:wrap; gap:4px; align-items:center; } #sections select { min-height:36px; max-width:100%; }
   #autresBloc { flex-basis:100%; display:flex; gap:8px; align-items:center; flex-wrap:wrap; background:#fff4e6; border:1px solid #ffc078; border-radius:12px; padding:8px 12px; font-size:15px; }
   #autresBloc[hidden] { display:none; }
   .bascule { position:relative; cursor:pointer; border:2px solid #adb5bd; border-radius:20px; padding:6px 14px; background:#f1f3f5; color:#868e96; text-decoration:line-through; user-select:none; }
@@ -186,6 +187,7 @@
 <script src="lib/opensheetmusicdisplay.min.js"></script>
 <script src="partitions.js"></script>
 <script src="fonds.js"></script>
+<script src="pianos.js"></script>
 <script src="sons_fond.js"></script>
 <script src="fond.js"></script>
 <script>
@@ -306,15 +308,21 @@ function autresNote(ev, sec, T){ const L=autres[ev.mesure]; if(!L || modeEval) r
   for(const x of L){ if(x.t<d0-1e-6 || x.t>=fin) continue; const c=document.getElementById("part"+x.k);
     const t=T+(x.t-d0)*sec; auBon(t, ()=>{ if(!c || c.checked) sonAutre(x, sec, t); }); } }
 function sonAutre(x, sec, t){ const v="autres";
+  if(x.k==="piano"){ Fond.joue("piano",x.midi,t,Math.max(.25,Math.min(x.d*sec*1.05,4)),x.midi<55?.46:.37,x.midi<60?-.15:.15,.7,v); return; }   // vrai piano, note pour note (pianos.js)
   if(x.perc){ if(x.d>=1.4){ Fond.joue("batterie",64,t,0,.55,-.2,.4,v); Fond.joue("batterie",54,t,0,.4,.2,.5,v); } else Fond.joue("batterie",54,t,0,.24,.2,.4,v); return; }   // frappe appuyée / frappe légère
   Fond.joue("guitare",x.midi,t,Math.max(.3,Math.min(x.d*sec*1.3,1.9)),.5,-.25,.6,v); }
-function majAutresBloc(insts){ const b=document.getElementById("autresBloc"); b.innerHTML=""; b.hidden=insts.length<2; if(b.hidden) return;
+// piano écrit note pour note (pianos.js) : pas dessiné sur la partition, seulement entendu. notes : [mesure, temps, durée, hauteur réelle]
+const pianoDe=()=>(window.PIANOS&&pSite&&sourceCourante===((window.PARTITIONS||{})[pSite])&&PIANOS[pSite])||null;
+function ajoutePiano(){ const P=pianoDe(); if(P) for(const [m,t,d,midi] of P.notes) (autres[m]=autres[m]||[]).push({t,d,midi,k:"piano",perc:false}); }
+function caseInstrument(k,texte){ const l=document.createElement("label"), c=document.createElement("input"), cle="part-"+(pSite||"")+"-"+k;
+  c.type="checkbox"; c.id="part"+k; let v=null; try{ v=localStorage.getItem(cle); }catch(e){} c.checked=v!=="0";
+  c.onchange=()=>{ try{ localStorage.setItem(cle,c.checked?"1":"0"); }catch(e){} };
+  l.className="bascule"; l.title="Touche pour entendre ou couper cet instrument (marche aussi pendant la lecture)"; l.append(c,texte); return l; }
+function majAutresBloc(insts){ const b=document.getElementById("autresBloc"), pi=pianoDe(); b.innerHTML=""; b.hidden=insts.length<2&&!pi; if(b.hidden) return;
+  if(pi){ b.append("🔊 Pendant la lecture, entendre aussi : ",caseInstrument("piano","🎹 "+pi.nom)); if(insts.length<2) return; }
   const nomDe=k=>(PARTIES[k]&&PARTIES[k].nom)||(insts[k]&&insts[k].Name)||("instrument "+(k+1));
   b.append("🔊 Pendant la lecture, entendre aussi : ");
-  insts.forEach((I,k)=>{ if(k===maPartie) return; const l=document.createElement("label"), c=document.createElement("input"), cle="part-"+(pSite||"")+"-"+k;
-    c.type="checkbox"; c.id="part"+k; let v=null; try{ v=localStorage.getItem(cle); }catch(e){} c.checked=v!=="0";
-    c.onchange=()=>{ try{ localStorage.setItem(cle,c.checked?"1":"0"); }catch(e){} };
-    l.className="bascule"; l.title="Touche pour entendre ou couper cet instrument (marche aussi pendant la lecture)"; l.append(c,((PARTIES[k]&&PARTIES[k].perc)?"🥁 ":"🎸 ")+nomDe(k)); b.append(l); });
+  insts.forEach((I,k)=>{ if(k!==maPartie) b.append(caseInstrument(k,((PARTIES[k]&&PARTIES[k].perc)?"🥁 ":"🎸 ")+nomDe(k))); });
   const p=document.createElement("span"); p.className="petit"; p.textContent="(orange = on l'entend · gris barré = coupé · je joue : "+nomDe(maPartie)+")"; b.append(p); }
 
 async function charge(source){
@@ -339,6 +347,7 @@ async function charge(source){
            pas, mesure:c.Iterator.CurrentMeasureIndex}); dansMes+=n.Length.RealValue*4; }
     c.next(); pas++;
   }
+  ajoutePiano();
   c.reset(); pasCurseur=0; position=0; selection=0; indexeNotes(); c.show(); selDeb=selFin=null; boites=[]; document.querySelectorAll('.mesBoite').forEach(e=>e.remove()); afficheCourante(); msg(""); majTempo(); grilleDoigtes();
   if(new URLSearchParams(location.search).has("debug")) msg("DEBUG bpm="+bpm+" "+JSON.stringify(evenements.slice(0,12)));
 }
@@ -386,6 +395,21 @@ function joueSon(midiEcrit, sec, force, quand){
 const FOND = (window.FONDS && FONDS[new URLSearchParams(location.search).get("p")]) || null;
 function accordA(m,b){ let r=null; for(const c of FOND){ if(c[0]<m || (c[0]===m && c[1]<=b+1e-6)) r=c; else break; } return r; }
 const FSTYLES=(window.FOND_STYLES && FOND_STYLES[new URLSearchParams(location.search).get("p")]) || null;
+// morceau en plusieurs chansons (pot-pourri) : un choix d'accompagnement par chanson, gardé en mémoire
+const choixSection=[];
+function numSection(m){ let r=0; if(FSTYLES) FSTYLES.forEach((e,i)=>{ if(e[0]<=m) r=i; }); return r; }
+const choixDe=m=>choixSection[numSection(m)]||"auto";
+function styleVoulu(m){ const c=choixDe(m); return c==="auto"||c==="aucun"||c==="batterie"?(c==="auto"?document.getElementById("style").value:"auto"):c; }
+const sansHarmonie=m=>choixDe(m)==="batterie";
+function blocSections(){ if(pSite && window.PIANOS && PIANOS[pSite]) document.getElementById("fond").checked=false;   // vrai piano : pas de batterie par-dessus, sauf si on la demande
+  if(!FSTYLES || FSTYLES.length<2) return; const b=document.createElement("div"); b.id="sections"; b.append("🎚 Accompagnement de chaque chanson : ");
+  const noms=(window.FOND_NOMS||{})[pSite]||[];
+  FSTYLES.forEach((e,i)=>{ const l=document.createElement("label"), s=document.createElement("select"), cle="section-"+pSite+"-"+i; l.append((i+1)+". "+(noms[i]||"partie "+(i+1))+" ",s);
+    s.id="section"+i; s.append(new Option("⭐ Comme le disque","auto"),new Option("🥁 Batterie seule","batterie"),new Option("🔇 Rien (sax seul)","aucun"));
+    for(const o of document.getElementById("style").options) if(o.value!=="auto") s.append(new Option(o.textContent,o.value));
+    let v=null; try{ v=localStorage.getItem(cle); }catch(x){} if(v) s.value=v; if(!s.value) s.value="auto"; choixSection[i]=s.value;
+    s.onchange=()=>{ choixSection[i]=s.value; try{ localStorage.setItem(cle,s.value); }catch(x){} if(enLecture) prepareSons(); }; b.append(l); });
+  document.getElementById("autresBloc").after(b); }
 function styleAuto(m){ let r="pop"; if(FSTYLES) for(const e of FSTYLES){ if(e[0]<=m) r=e[1]; } return r; }
 const coche=id=>document.getElementById(id).checked;
 function debutPassage(m){ let r=0; if(FSTYLES) for(const e of FSTYLES){ if(e[0]<=m) r=e[0]; } return r; }
@@ -394,10 +418,10 @@ const AVANCE=0.15;
 function auBon(t, fn){ clicsMetro.push(setTimeout(fn, Math.max(0,(t-AVANCE*.8-audio().currentTime)*1000))); }
 function fondNote(ev,sec,T){
   const d0=ev.debut||0, fin=d0+ev.duree-1e-6, m=ev.mesure;
-  for(let b=Math.ceil(d0-1e-6); b<fin; b++){ const t=T+(b-d0)*sec; auBon(t, ()=>{ if(coche("fond") && !modeEval) Fond.temps(m,b,sec,t,tempsParMesure(m),battue(m)===1.5,debutPassage(m)); }); }
+  for(let b=Math.ceil(d0-1e-6); b<fin; b++){ const t=T+(b-d0)*sec; auBon(t, ()=>{ if(coche("fond") && !modeEval && choixDe(m)!=="aucun") Fond.temps(m,b,sec,t,tempsParMesure(m),battue(m)===1.5,debutPassage(m)); }); }
 }
 function stylesUtiles(){ const r=new Set(), c=document.getElementById("style").value; for(const m of new Set(evenements.map(e=>e.mesure))) r.add(Fond.nomStyle(m,tempsParMesure(m),battue(m)===1.5)); return [...r]; }
-async function prepareSons(){ const l=new Set(); if(coche("fond")) Fond.instruments(stylesUtiles()).forEach(x=>l.add(x)); if(Object.keys(autres).length){ l.add("guitare"); l.add("batterie"); } await Fond.pret([...l]); }
+async function prepareSons(){ const l=new Set(); if(coche("fond")) Fond.instruments(stylesUtiles()).forEach(x=>l.add(x)); if(Object.keys(autres).length){ if(pianoDe()) l.add("piano"); else { l.add("guitare"); l.add("batterie"); } } await Fond.pret([...l]); }
 const sons=new Set();   // notes en train de sonner : coupées à la pause ou au clic sur une autre note
 function coupeSons(){ Fond.coupe(); const t=ac?ac.currentTime+.06:0; for(const o of sons){ try{ o.stop(t); }catch(e){} } sons.clear(); }
 // clic du métronome : bref, aigu, pour passer au-dessus de l'accompagnement ; quand = instant audio (sinon tout de suite)
@@ -826,6 +850,7 @@ document.addEventListener("keydown",e=>{ if(e.code==="Space" && e.target.tagName
 const f=new URLSearchParams(location.search).get("f");
 // dans le site (file://) : assistant.html?p=<nom de la partition>, lue depuis partitions.js
 const pSite=new URLSearchParams(location.search).get("p");
+blocSections();
 if(pSite && window.PARTITIONS && PARTITIONS[pSite]) charge(PARTITIONS[pSite]);
 else if(f) charge(f); else msg("Ouvre une partition avec le bouton 📂, ou lance « assistant.bat ma_partition.pdf ».");
 </script>

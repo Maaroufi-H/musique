@@ -102,7 +102,7 @@ const Fond=(()=>{
       if(n.length<p.length) continue; const ref=M?M.n:null, c=ref?n.reduce((s,x)=>s+Math.min(...ref.map(y=>Math.abs(x-y))),0)+Math.abs(n[0]-ref[0])*.3:Math.abs(d-(bas+haut)/2+3); if(!choix || c<choix.c) choix={c,n}; }
     const n=choix?choix.n:p.map(x=>bas+((x-bas%12)+12)%12).sort((x,y)=>x-y); memo[cle]={sig,n}; return n; }
 
-  function nomStyle(m,tpm,compose){ let c=document.getElementById("style").value; if(c==="auto") c=styleAuto(m);
+  function nomStyle(m,tpm,compose){ let c=styleVoulu(m); if(c==="auto") c=styleAuto(m);
     if(compose) return tpm===6?"slow":"berceuse"; if(tpm===3) return "valse";
     return c==="valse"?"pop":c==="slow"?"ballade":(S[c]?c:"pop"); }
   const ligne=(l,m)=>l?l[m%l.length]:null;
@@ -118,7 +118,7 @@ const Fond=(()=>{
       if(rel){ const c=rel[0][k]; if(c!=="."){ const [nn,v,p]=TOMS[c]; joue("batterie",nn,t,0,v*(.75+k*.1)*h(1),p,.5); } if(k===0) joue("batterie",36,t,0,.5,0,0); }
       else for(const z in BAT){ const l=ligne(st[z],mm); if(!l || l[i]===".") continue; const [nn,v,p]=BAT[z]; joue("batterie",nn,Math.max(t0,t+(z==="k"?0:der(z.charCodeAt(0),4))),0,v*(+l[i]/8)*h(z.charCodeAt(0))*monte,p,z==="k"?0:.5); }
       if(i===0 && b===0 && mm%8===0 && mm>0 && st.grande) joue("batterie",49,t,0,.3,.25,.6);
-      const acc=FOND?accordA(m,b+k/4):null; if(!acc) continue;
+      const acc=FOND&&!sansHarmonie(m)?accordA(m,b+k/4):null; if(!acc) continue;
       const r=acc[2], pcs=acc[3], a7=x=>pcs.includes((r+x)%12), quinte=a7(7)?(r+7)%12:r, tierce=a7(4)?(r+4)%12:a7(3)?(r+3)%12:quinte, sixte=a7(10)||a7(3)?(r+10)%12:(r+9)%12;
       const lb=ligne(st.b,mm), cb=lb[i];
       if(cb!=="."){ const g0=grave(r); let nn=g0; let lg=1; while(lg<12 && i+lg<long && lb[i+lg]===".") lg++;
