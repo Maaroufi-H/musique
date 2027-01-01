@@ -28,6 +28,9 @@
   #infoNote { font-size:14px; color:#666; min-height:20px; }
   #micro { font-size:14px; margin-top:8px; min-height:40px; }
   #suivante { font-size:14px; color:#888; margin-top:6px; }
+  /* bouton « Doigtés » coupé : plus de dessin des touches ; la colonne ne revient que si le micro a quelque chose à dire */
+  body.sansDoigtes #doigte, body.sansDoigtes #suivante, body.sansDoigtes #tousDoigtes, body.sansDoigtes #evalDoigteBloc svg { display:none !important; }
+  body.sansDoigtes aside:has(#micro:empty) { display:none; } body.sansDoigtes main:has(#micro:empty) { grid-template-columns:minmax(0,1fr); }
   svg.doigte circle, svg.doigte rect { stroke:#333; stroke-width:2; }
   #tousDoigtes { padding:0 16px 32px; } #tousDoigtes h2 { font-size:18px; margin:8px 0 4px; } #tousDoigtes .aide { margin:0 0 12px; opacity:.75; font-size:14px; }
   #grilleDoigtes { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
@@ -123,6 +126,7 @@
     <input type="range" id="tempo" min="10" max="150" value="70"> <b id="tempoVal">70 %</b></span>
   <label><input type="checkbox" id="son" checked> son de guide</label>
   <label><input type="checkbox" id="metro" checked> décompte</label>
+  <label class="bascule" title="Affiche ou cache le dessin des touches du saxophone et la liste des doigtés en bas de page. Ton choix est gardé."><input type="checkbox" id="voirDoigtes" checked> 🖐 Doigtés</label>
   <div id="autresBloc" hidden></div>
   <span id="fondBloc"><label id="fondLab" title="Accompagnement comme sur un clavier électronique, joué avec la partition"><input type="checkbox" id="fond"> 🎹 accompagnement</label>
     <button id="fondSeul" title="Lance l'accompagnement sans la mélodie : le curseur avance sur la partition, à toi de jouer">🎹 Accompagnement seul</button>
@@ -191,6 +195,9 @@
 <script src="sons_fond.js"></script>
 <script src="fond.js"></script>
 <script>
+// ---------- bouton « Doigtés » : choix gardé d'une visite à l'autre ----------
+{ const c=document.getElementById("voirDoigtes"), pose=()=>document.body.classList.toggle("sansDoigtes",!c.checked); let v=null; try{ v=localStorage.getItem("voirDoigtes"); }catch(e){}
+  c.checked=v!=="0"; pose(); c.onchange=()=>{ pose(); try{ localStorage.setItem("voirDoigtes",c.checked?"1":"0"); }catch(e){} window.dispatchEvent(new Event("resize")); }; }   // resize : la partition prend la place libérée
 // ---------- notes et doigtés (notes ÉCRITES pour le saxophone) ----------
 const NOMS = ["Do","Do#","Ré","Mib","Mi","Fa","Fa#","Sol","Sol#","La","Sib","Si"];
 // clés : o = octave (pouce), g1 g2 g3 = main gauche, d1 d2 d3 = main droite,
