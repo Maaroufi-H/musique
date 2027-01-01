@@ -56,7 +56,7 @@ const Fond=(()=>{
       let pic=0; for(let i=0;i<d.length;i++) pic=Math.max(pic,Math.abs(d[i]));
       let k=0; while(k<d.length && Math.abs(d[k])<pic*.02) k++;                       // le mp3 ajoute un petit blanc au début : on part de l'attaque
       const e={buf, debut:Math.max(0,k/buf.sampleRate-.001)};
-      if(inst==="cordes"){ const sr=buf.sampleRate, A=Math.round((e.debut+1)*sr), B=Math.round((e.debut+2.5)*sr), X=Math.round(.4*sr);    // tenue : boucle fondue
+      if(inst==="cordes"||inst==="violoncelle"){ const sr=buf.sampleRate, A=Math.round((e.debut+1)*sr), B=Math.round((e.debut+2.5)*sr), X=Math.round(.4*sr);    // tenue : boucle fondue
         for(let i=0;i<X;i++){ const f=i/X; d[B-X+i]=d[B-X+i]*Math.sqrt(1-f)+d[A-X+i]*Math.sqrt(f); } e.boucle=[A/sr,B/sr]; }
       (banque[inst]=banque[inst]||{})[n]=e; })).catch(()=>{ delete enCours[inst]; }); }
 
@@ -83,7 +83,7 @@ const Fond=(()=>{
     if(!M.session){ M.session=[]; for(const v of VOIES){ const d=M.session[v]=a.createGain(), w=M.session[v+"R"]=a.createGain(); d.connect(M.sec[v]); w.connect(M.mouille[v]); M.session.push(d,w); } }
     const v=voie||famille[inst]||"acc"; sortie.connect(M.session[v]);
     if(e){ const r=a.createGain(); r.gain.value=e*.3; sortie.connect(r); r.connect(M.session[v+"R"]); }
-    if(x.boucle){ s.loop=true; s.loopStart=x.boucle[0]; s.loopEnd=x.boucle[1]; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+Math.min(.22,dur*.4)); g.gain.setValueAtTime(vol,t+dur); g.gain.linearRampToValueAtTime(0,t+dur+.3); dur+=.3; }
+    if(x.boucle){ s.loop=true; s.loopStart=x.boucle[0]; s.loopEnd=x.boucle[1]; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+(inst==="violoncelle"||dur<.7?Math.min(.05,dur*.3):Math.min(.22,dur*.4))); g.gain.setValueAtTime(vol,t+dur); g.gain.linearRampToValueAtTime(0,t+dur+(dur<.7?.1:.3)); dur+=.3; }
     else { g.gain.setValueAtTime(vol,t); if(inst!=="batterie"){ g.gain.setValueAtTime(vol,t+Math.max(.02,dur-.03)); g.gain.linearRampToValueAtTime(0,t+dur+.05); dur+=.05; } else dur=x.buf.duration; }
     s.connect(g); s.start(t,x.debut); s.stop(t+dur+.02); sons.add(s); s.onended=()=>sons.delete(s); }
   // arrêt sans claquement : la session en cours s'éteint en 40 ms
