@@ -134,7 +134,11 @@ const Fond=(()=>{
       if(st.nappe && neuf){ let fin=tpm; for(const c of FOND) if(c[0]===m && c[1]>b+k/4+.01){ fin=c[1]; break; }
         voicing("nappe",pcs,55,72).forEach((x,z)=>joue("cordes",x,t,(fin-b-k/4)*sec,st.nappe*.8,z%2?.4:-.4,.9)); }
     } }
-  const instruments=noms=>{ const r=new Set(["batterie"]); for(const n of noms){ const s=S[n]; if(!s) continue; if(FOND){ r.add(s.basse); s.acc.forEach(A=>r.add(A.i)); if(s.nappe) r.add("cordes"); } } return [...r]; };
+  // dernier accord d'un morceau : tenu toute la mesure, sans relance (pot-pourri, avant un silence)
+  function tenu(m,sec,t,tpm){ joue("batterie",49,t,0,.3,.25,.6); joue("batterie",36,t,0,.5,0,0); const acc=FOND&&!sansHarmonie(m)?accordA(m,0):null; if(!acc) return;
+    const d=tpm*sec*.95; joue("basse",grave(acc[2]),t,Math.min(d,1.8),.42,0,0);
+    voicing("fin",acc[3],57,74).forEach((x,z)=>{ joue("piano",x,t,Math.min(d,1.9),.4,.3,.7); joue("cordes",x,t,d,.22,z%2?.4:-.4,.9); }); }
+  const instruments=noms=>{ const r=new Set(["batterie"]); for(const n of noms){ const s=S[n]; if(!s) continue; if(FOND){ r.add(s.basse); s.acc.forEach(A=>r.add(A.i)); if(s.nappe) r.add("cordes"); if(FOND.some(c=>c[4])){ r.add("cordes"); r.add("piano"); r.add("basse"); } } } return [...r]; };
   const pret=noms=>Promise.all(noms.map(charge));
-  return {S,joue,temps,coupe,regle,charge,pret,instruments,nomStyle,table,oublie:()=>{ for(const k in memo) delete memo[k]; }};
+  return {S,joue,temps,tenu,coupe,regle,charge,pret,instruments,nomStyle,table,oublie:()=>{ for(const k in memo) delete memo[k]; }};
 })();
